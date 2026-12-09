@@ -1,0 +1,36 @@
+// Every call to the backend goes through this file, so the rest of the app
+// never builds URLs or parses responses itself.
+
+import type { Health } from './types'
+
+// Set at build time. Vite only exposes variables whose names start with VITE_.
+const API_URL: string = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
+
+/** An error response from the API, with its HTTP status and a readable message. */
+export class ApiError extends Error {
+  status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_URL}${path}`, init)
+  if (!response.ok) {
+    // FastAPI puts the human-readable reason in a "detail" field.
+    const body: { detail?: unknown } | null = await response.json().catch(() => null)
+    const message =
+      typeof body?.detail === 'string'
+        ? body.detail
+        : `The server returned an error (${response.status}).`
+    throw new ApiError(message, response.status)
+  }
+  return (await response.json()) as T
+}
+
+export function getHealth(): Promise<Health> {
+  return request<Health>('/health')
+}
