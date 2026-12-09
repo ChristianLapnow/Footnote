@@ -27,3 +27,33 @@ class CompanyOut(BaseModel):
     name: str
     tickers: list[str]
     filings: list[FilingOut]
+
+
+class SectionSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    position: int
+    item: str
+    title: str
+
+
+class FilingDetail(FilingOut):
+    """A filing with everything the reader page needs around the text."""
+
+    error: str | None
+    company_name: str
+    company_tickers: list[str]
+    sections: list[SectionSummary]
+
+
+class PassageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    position: int
+    text: str
+
+
+class SectionOut(SectionSummary):
+    passages: list[PassageOut]

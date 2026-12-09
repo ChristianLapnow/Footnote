@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import Depends
 
+from app.ai import Embedder, build_embedder
 from app.config import get_settings
 from app.sec.client import EdgarClient
 from app.sec.throttle import Throttle
@@ -26,3 +27,12 @@ def get_edgar_client() -> EdgarClient:
 
 # Endpoints declare `edgar: Edgar` to receive the client. Tests swap in a fake.
 Edgar = Annotated[EdgarClient, Depends(get_edgar_client)]
+
+
+@lru_cache
+def get_embedder() -> Embedder:
+    """Return the embedder chosen by the EMBEDDING_* settings."""
+    return build_embedder(get_settings())
+
+
+Embedding = Annotated[Embedder, Depends(get_embedder)]

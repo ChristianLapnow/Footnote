@@ -8,7 +8,6 @@ import httpx2
 import pytest
 
 from app.ai import (
-    EMBEDDING_DIMENSIONS,
     PROVIDERS,
     RETRY_WAITS_SECONDS,
     ApiEmbedder,
@@ -18,6 +17,7 @@ from app.ai import (
     build_embedder,
 )
 from app.config import Settings
+from app.models import EMBEDDING_DIMENSIONS
 
 
 def settings(**overrides: Any) -> Settings:

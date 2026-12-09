@@ -202,3 +202,23 @@ def test_a_response_in_an_unexpected_shape_is_reported_as_unavailable() -> None:
 
     with pytest.raises(EdgarUnavailable):
         client.company_submissions(320193)
+
+
+def test_a_filing_document_is_returned_as_text() -> None:
+    sec = FakeSec()
+    url = "https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm"
+    sec.add_document(url, "<html><body><p>Annual report</p></body></html>")
+
+    assert sec.client().filing_document(url) == "<html><body><p>Annual report</p></body></html>"
+
+
+def test_an_older_document_that_is_not_utf8_is_still_read_correctly() -> None:
+    # Older filings were saved in the Windows-1252 encoding, where byte 0x97 is a dash.
+    def old_document(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, content=b"<p>Risk Factors \x97 continued</p>")
+
+    client = EdgarClient(
+        "me@example.com", Throttle(rate=1000), transport=httpx2.MockTransport(old_document)
+    )
+
+    assert client.filing_document("https://www.sec.gov/x.htm") == "<p>Risk Factors — continued</p>"

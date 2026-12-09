@@ -101,6 +101,10 @@ class EdgarClient:
         url = SUBMISSIONS_URL.format(cik=cik)
         return self._fetch(url, lambda response: parse_submissions(cik, response.json()))
 
+    def filing_document(self, url: str) -> str:
+        """Download a filing's main document and return its HTML."""
+        return self._fetch(url, decode_document)
+
     def _fetch[T](self, url: str, parse: Callable[[httpx2.Response], T]) -> T:
         """GET a URL within the SEC's rules and turn the response into the value we want."""
         self._throttle.wait()
@@ -114,6 +118,20 @@ class EdgarClient:
         except (KeyError, TypeError, ValueError) as error:
             logger.warning("Unexpected response from %s: %r", url, error)
             raise EdgarUnavailable(f"Unexpected response from {url}.") from error
+
+
+def decode_document(response: httpx2.Response) -> str:
+    """Turn the downloaded bytes into text.
+
+    Modern filings are UTF-8. Older ones were saved in the Windows-1252
+    encoding, which is tried second. NUL characters are removed because
+    PostgreSQL cannot store them in a text column.
+    """
+    try:
+        text = response.content.decode("utf-8")
+    except UnicodeDecodeError:
+        text = response.content.decode("cp1252", errors="replace")
+    return text.replace("\x00", "")
 
 
 def parse_ticker_list(response: httpx2.Response) -> dict[str, int]:

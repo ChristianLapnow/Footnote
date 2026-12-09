@@ -17,6 +17,8 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 # Tests must never call the real SEC. Without a contact email the app cannot
 # build a real client, so a test that forgets to use the fake fails loudly.
 os.environ["SEC_CONTACT_EMAIL"] = ""
+# The fake embedder needs no key and no network.
+os.environ["EMBEDDING_PROVIDER"] = "fake"
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402

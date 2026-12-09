@@ -3,9 +3,14 @@
 from datetime import date, datetime
 from enum import StrEnum
 
-from sqlalchemy import Date, DateTime, ForeignKey, Text
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import Date, DateTime, ForeignKey, Index, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import ARRAY
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+# The size of every stored vector. It is fixed by the database column, so every
+# embedding model the app uses must be asked for vectors of this size.
+EMBEDDING_DIMENSIONS = 1024
 
 
 class Base(DeclarativeBase):
@@ -55,3 +60,52 @@ class Filing(Base):
     # "deferred": only loaded from the database when code asks for it by name.
     raw_html: Mapped[str | None] = mapped_column(Text, deferred=True)
     ingested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Section(Base):
+    """One part of a filing, such as "Item 1A. Risk Factors"."""
+
+    __tablename__ = "sections"
+    __table_args__ = (
+        UniqueConstraint("filing_id", "position", name="uq_sections_filing_position"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    filing_id: Mapped[int] = mapped_column(ForeignKey("filings.id", ondelete="CASCADE"))
+    position: Mapped[int]  # 0 for the first section of the filing, 1 for the next, ...
+    item: Mapped[str] = mapped_column(Text)  # "Item 1A", or "" for the cover page
+    title: Mapped[str] = mapped_column(Text)
+
+    # A section has no text column of its own: its text is its passages, in order.
+    passages: Mapped[list["Passage"]] = relationship(
+        order_by="Passage.position", cascade="all, delete-orphan"
+    )
+
+
+class Passage(Base):
+    """A few paragraphs of a section: the unit that is embedded and, later, cited."""
+
+    __tablename__ = "passages"
+    __table_args__ = (
+        UniqueConstraint("section_id", "position", name="uq_passages_section_position"),
+        # HNSW is an index for finding the vectors nearest to a given vector
+        # without comparing against every row. "Cosine" measures the angle
+        # between two vectors, the usual way to compare text embeddings.
+        Index(
+            "ix_passages_embedding",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    section_id: Mapped[int] = mapped_column(ForeignKey("sections.id", ondelete="CASCADE"))
+    # Repeated from the section so that a search within one filing needs no join.
+    filing_id: Mapped[int] = mapped_column(ForeignKey("filings.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int]  # order within the section
+    text: Mapped[str] = mapped_column(Text)
+    # 1,024 numbers per passage. Deferred, so reading a section does not load them.
+    embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIMENSIONS), deferred=True)
+    # Which model made the vector. Vectors from different models cannot be compared.
+    embedding_model: Mapped[str] = mapped_column(Text)

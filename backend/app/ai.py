@@ -20,12 +20,9 @@ from typing import Any, Protocol
 import httpx2
 
 from app.config import Settings
+from app.models import EMBEDDING_DIMENSIONS
 
 logger = logging.getLogger(__name__)
-
-# Every provider is asked for vectors of this size, because the database
-# column that stores them has a fixed size: vector(1024).
-EMBEDDING_DIMENSIONS = 1024
 
 # How long to pause before trying again when a provider says "too many requests".
 RETRY_WAITS_SECONDS = (2.0, 10.0, 30.0)
