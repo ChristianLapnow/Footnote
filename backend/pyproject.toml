@@ -5,8 +5,11 @@ description = "Ask questions about SEC filings and get answers with citations."
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.20.1",
+    "beautifulsoup4>=4.15.0",
     "fastapi>=0.166.0",
     "httpx2>=2.18.1",
+    "lxml>=6.2.1",
+    "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.10",
     "pydantic-settings>=2.16.4",
     "sqlalchemy>=2.1.10",
