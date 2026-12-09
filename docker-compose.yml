@@ -1,0 +1,44 @@
+# Local development: `docker compose up` starts the database, the API and the web app.
+#
+#   web  http://localhost:5173   React dev server
+#   api  http://localhost:8000   FastAPI (interactive docs at /docs)
+#   db   localhost:5432          PostgreSQL 16 with the pgvector extension
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: footnote
+      POSTGRES_PASSWORD: footnote # local development only
+      POSTGRES_DB: footnote
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U footnote -d footnote"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: ./backend
+      target: dev
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Inside the compose network the database host is the service name "db".
+      DATABASE_URL: postgresql+psycopg://footnote:footnote@db:5432/footnote
+      TEST_DATABASE_URL: postgresql+psycopg://footnote:footnote@db:5432/footnote_test
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app # edit code on your machine, the server reloads
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:
