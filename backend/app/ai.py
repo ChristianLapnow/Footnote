@@ -1,0 +1,170 @@
+"""The one place that talks to AI providers.
+
+Which provider and model are used is decided by environment variables
+(EMBEDDING_PROVIDER, EMBEDDING_MODEL, EMBEDDING_API_KEY), so switching
+provider is a settings change and not a code change. The rest of the app only
+knows the small Embedder interface below.
+
+Phase 1 needs embeddings only. The language model that answers questions in
+phase 2 will be added here behind the same kind of interface.
+"""
+
+import logging
+import math
+import random
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+import httpx2
+
+from app.config import Settings
+
+logger = logging.getLogger(__name__)
+
+# Every provider is asked for vectors of this size, because the database
+# column that stores them has a fixed size: vector(1024).
+EMBEDDING_DIMENSIONS = 1024
+
+# How long to pause before trying again when a provider says "too many requests".
+RETRY_WAITS_SECONDS = (2.0, 10.0, 30.0)
+
+
+class EmbeddingNotConfigured(Exception):
+    """The embedding settings are missing or wrong."""
+
+
+class EmbeddingError(Exception):
+    """The provider could not turn our texts into vectors."""
+
+
+class Embedder(Protocol):
+    """Turns texts into vectors. Texts with similar meaning get vectors that point the same way."""
+
+    model: str  # stored next to each vector, so we always know what produced it
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        """Return one vector per text, in the same order."""
+        ...
+
+
+class FakeEmbedder:
+    """Makes up a vector from the text itself: no network, no key, no cost.
+
+    The vectors carry no meaning, but the same text always gives the same
+    vector. That is all the tests need, and it lets the whole app run on a
+    laptop without an account anywhere.
+    """
+
+    model = "fake"
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        return [self._vector(text) for text in texts]
+
+    @staticmethod
+    def _vector(text: str) -> list[float]:
+        numbers = random.Random(text)  # seeded with the text, so always the same sequence
+        raw = [numbers.uniform(-1, 1) for _ in range(EMBEDDING_DIMENSIONS)]
+        length = math.sqrt(sum(value * value for value in raw))
+        return [value / length for value in raw]
+
+
+@dataclass(frozen=True)
+class Provider:
+    """What differs between embedding APIs. Everything else about them is the same."""
+
+    url: str
+    default_model: str
+    # Extra request fields, including the one that asks for our vector size.
+    options: dict[str, Any] = field(default_factory=dict)
+
+
+PROVIDERS = {
+    "voyage": Provider(
+        url="https://api.voyageai.com/v1/embeddings",
+        default_model="voyage-4-lite",
+        options={"input_type": "document", "output_dimension": EMBEDDING_DIMENSIONS},
+    ),
+    "openai": Provider(
+        url="https://api.openai.com/v1/embeddings",
+        default_model="text-embedding-3-small",
+        options={"dimensions": EMBEDDING_DIMENSIONS},
+    ),
+}
+
+
+class ApiEmbedder:
+    """Gets vectors from a provider's HTTP API."""
+
+    def __init__(
+        self,
+        provider: Provider,
+        model: str,
+        api_key: str,
+        transport: httpx2.BaseTransport | None = None,  # tests pass a fake here
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.model = model
+        self._provider = provider
+        self._sleep = sleep
+        self._http = httpx2.Client(
+            headers={"Authorization": f"Bearer {api_key}"}, timeout=60.0, transport=transport
+        )
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        payload = {"model": self.model, "input": texts, **self._provider.options}
+        try:
+            response = self._post(payload)
+            # Each item says which text it belongs to; sort to be sure of the order.
+            items = sorted(response.json()["data"], key=lambda item: item["index"])
+            vectors: list[list[float]] = [item["embedding"] for item in items]
+        except httpx2.HTTPError as error:
+            raise EmbeddingError(f"Could not reach the embedding provider: {error}") from error
+        except (KeyError, TypeError, ValueError) as error:
+            raise EmbeddingError("The embedding provider sent an unexpected response.") from error
+
+        if len(vectors) != len(texts):
+            raise EmbeddingError(f"Asked for {len(texts)} vectors but received {len(vectors)}.")
+        if any(len(vector) != EMBEDDING_DIMENSIONS for vector in vectors):
+            raise EmbeddingError(
+                f"The model {self.model} did not return {EMBEDDING_DIMENSIONS}-dimensional vectors."
+            )
+        return vectors
+
+    def _post(self, payload: dict[str, Any]) -> httpx2.Response:
+        """Send the request, pausing and retrying while the provider is rate-limiting us."""
+        for wait in (*RETRY_WAITS_SECONDS, None):
+            response = self._http.post(self._provider.url, json=payload)
+            if response.status_code == 429 and wait is not None:
+                logger.info("Embedding provider is rate-limiting; retrying in %s seconds", wait)
+                self._sleep(wait)
+                continue
+            break
+        if response.is_error:
+            # The provider's own explanation helps debugging and never contains our key.
+            detail = response.text[:200]
+            raise EmbeddingError(
+                f"The embedding provider answered {response.status_code}: {detail}"
+            )
+        return response
+
+
+def build_embedder(settings: Settings) -> Embedder:
+    """Create the embedder that the settings ask for."""
+    name = settings.embedding_provider.strip().lower()
+    if name == "fake":
+        return FakeEmbedder()
+    if name not in PROVIDERS:
+        choices = ", ".join(["fake", *PROVIDERS])
+        raise EmbeddingNotConfigured(
+            f"EMBEDDING_PROVIDER is {name!r}, but it must be one of: {choices}."
+        )
+    api_key = settings.embedding_api_key.get_secret_value()
+    if not api_key:
+        raise EmbeddingNotConfigured(
+            f"EMBEDDING_API_KEY is not set, and the {name} provider needs one. "
+            "Add it to .env, or set EMBEDDING_PROVIDER=fake to run without a key."
+        )
+    provider = PROVIDERS[name]
+    return ApiEmbedder(provider, settings.embedding_model or provider.default_model, api_key)

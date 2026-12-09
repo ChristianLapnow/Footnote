@@ -7,6 +7,7 @@ database) come from environment variables and are never written in code.
 
 from functools import lru_cache
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,6 +25,19 @@ class Settings(BaseSettings):
     sec_contact_email: str = ""
     # The SEC allows 10 requests per second; we stay well under that.
     sec_requests_per_second: float = 5.0
+
+    # Which service turns text into vectors: "voyage", "openai" or "fake".
+    # "fake" needs no key and makes meaningless vectors, which is enough for
+    # tests and for trying the app locally.
+    embedding_provider: str = "fake"
+    embedding_model: str = ""  # empty means the provider's default model
+    # SecretStr hides the value if the settings are ever printed or logged.
+    embedding_api_key: SecretStr = SecretStr("")
+    embedding_batch_size: int = 64  # how many passages to send per request
+
+    # A public site can be asked to ingest filings all day, and each one costs
+    # SEC requests and embedding tokens. This caps how many are done in 24 hours.
+    max_ingests_per_day: int = 25
 
     @property
     def cors_origin_list(self) -> list[str]:
