@@ -32,6 +32,9 @@ services:
       # Inside the compose network the database host is the service name "db".
       DATABASE_URL: postgresql+psycopg://footnote:footnote@db:5432/footnote
       TEST_DATABASE_URL: postgresql+psycopg://footnote:footnote@db:5432/footnote_test
+      # Check for code changes on a timer; file-change events do not cross
+      # from Windows into the container.
+      WATCHFILES_FORCE_POLLING: "true"
     ports:
       - "8000:8000"
     volumes:
@@ -39,6 +42,23 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  web:
+    build: ./frontend
+    environment:
+      # The browser (on your machine, not in a container) calls the API
+      # through the port published above.
+      VITE_API_URL: http://localhost:8000
+      VITE_USE_POLLING: "true"
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      # Keep the container's own node_modules (Linux builds) instead of the
+      # ones installed on the host.
+      - /app/node_modules
+    depends_on:
+      - api
 
 volumes:
   db-data:
