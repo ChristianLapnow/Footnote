@@ -14,16 +14,22 @@ TEST_DATABASE_URL = os.environ.get(
 # Point the app at the test database. This must happen before any app module
 # is imported, because the app reads its settings at import time.
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+# Tests must never call the real SEC. Without a contact email the app cannot
+# build a real client, so a test that forgets to use the fake fails loudly.
+os.environ["SEC_CONTACT_EMAIL"] = ""
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import create_engine, make_url, text  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
 
-from app.db import engine  # noqa: E402
+from app.db import SessionLocal, engine  # noqa: E402
+from app.deps import get_edgar_client  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Base  # noqa: E402
+from tests.fake_sec import FakeSec  # noqa: E402
 
 
 def create_database_if_missing(url: str) -> None:
@@ -60,3 +66,19 @@ def client() -> Iterator[TestClient]:
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def sec(client: TestClient) -> FakeSec:
+    """Replace the app's connection to the SEC with a fake the test controls."""
+    fake = FakeSec()
+    edgar = fake.client()
+    app.dependency_overrides[get_edgar_client] = lambda: edgar
+    return fake
+
+
+@pytest.fixture
+def db() -> Iterator[Session]:
+    """A database session for tests that need to set up or inspect rows directly."""
+    with SessionLocal() as session:
+        yield session

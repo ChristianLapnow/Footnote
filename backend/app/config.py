@@ -19,6 +19,12 @@ class Settings(BaseSettings):
     # Comma-separated list of web origins allowed to call this API from a browser.
     cors_origins: str = "http://localhost:5173"
 
+    # The SEC requires a contact email on every request to EDGAR. There is no
+    # default: without it the app refuses to call the SEC.
+    sec_contact_email: str = ""
+    # The SEC allows 10 requests per second; we stay well under that.
+    sec_requests_per_second: float = 5.0
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
