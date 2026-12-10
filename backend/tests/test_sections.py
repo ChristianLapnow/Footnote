@@ -216,6 +216,44 @@ def test_a_10q_heading_title_decides_the_part_when_the_part_line_is_missing() ->
     ]
 
 
+def test_statements_printed_without_a_heading_start_at_their_contents_entry() -> None:
+    # Some quarterly reports list "Item 1. Financial Statements" in the table
+    # of contents and then print the statements with no heading at all. The
+    # statements are the longest part of the report, and they directly follow
+    # the last contents entry ("Item 6. Exhibits"), which must not claim them.
+    statements = [f"Line {number} of the statements and the notes to them." for number in range(80)]
+    discussion = [f"Paragraph {number} of the discussion of the quarter." for number in range(50)]
+    paragraphs = [
+        "Example Corp",
+        "Part I - Financial Information",
+        "Item 1. Financial Statements",
+        f"Item 2. {MDA} 27",
+        "Part II - Other Information 34",
+        "Item 1. Legal Proceedings 34",
+        "Item 6. Exhibits 36",
+        *statements,
+        f"Item 2. {MDA}",
+        *discussion,
+        "PART II. OTHER INFORMATION",
+        "Item 1. Legal Proceedings",
+        "The company is involved in various claims.",
+        "Item 6. Exhibits",
+        "31.1 Certification of the chief executive officer.",
+    ]
+
+    sections = split_into_sections(paragraphs, "10-Q")
+
+    assert labels(sections) == [
+        "",
+        "Part I, Item 1",
+        "Part I, Item 2",
+        "Part II, Item 1",
+        "Part II, Item 6",
+    ]
+    assert sections[1].paragraphs[-80:] == statements
+    assert sections[2].paragraphs == discussion
+
+
 def test_item_numbers_the_form_does_not_have_are_ignored() -> None:
     paragraphs = ["Item 1. Business", "About us.", "Item 99. Something Else", "More about us."]
 

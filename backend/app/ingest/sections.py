@@ -82,6 +82,10 @@ PART_LINE = re.compile(rf"^part\s+{ROMAN}\b{SEPARATORS}(.*)$", re.IGNORECASE)
 MAX_HEADING_CHARS = 200  # the longest real heading is about 120 characters
 MAX_PART_LINE_CHARS = 60
 
+# When judging which headings are real, the text after one heading counts for
+# at most this many characters (a little more than one passage).
+MAX_TEXT_COUNTED = 2_000
+
 # If one section holds nearly all the text, the headings we found were not real ones.
 LARGEST_SECTION_LIMIT = 0.9
 
@@ -196,17 +200,24 @@ def _choose_real_headings(
     problem, solved with dynamic programming: for each candidate, work out the
     best selection that ends with it, building on the answers for the
     candidates before it.
+
+    The text behind one candidate counts only up to MAX_TEXT_COUNTED. Some
+    reports print their longest part with no heading at all, straight after
+    the table of contents. Without the limit, the last contents entry would
+    get the credit for all of it and outweigh every real heading together.
     """
     if not candidates:
         return []
     order = {label: position for position, label in enumerate(titles)}
     next_lines = [heading.line for heading in candidates[1:]] + [len(paragraphs)]
     # A candidate's weight is the amount of text between it and the next
-    # candidate. The +1 makes a real heading with no text still worth keeping.
-    weights = [
-        1 + sum(len(text) for text in paragraphs[heading.line + 1 : next_line])
+    # candidate, up to the limit. The +1 makes a real heading with no text
+    # still worth keeping.
+    text_after = [
+        sum(len(text) for text in paragraphs[heading.line + 1 : next_line])
         for heading, next_line in zip(candidates, next_lines, strict=True)
     ]
+    weights = [1 + min(length, MAX_TEXT_COUNTED) for length in text_after]
 
     best = list(weights)  # best[i]: most text of any in-order selection ending at candidate i
     previous: list[int | None] = [None] * len(candidates)  # the candidate chosen before i
