@@ -79,6 +79,9 @@ ITEM_LINE = re.compile(
 # "PART II", "Part II — Other Information". Groups: (1) the part; (2) the rest of the line.
 PART_LINE = re.compile(rf"^part\s+{ROMAN}\b{SEPARATORS}(.*)$", re.IGNORECASE)
 
+# After the last item come the signatures. They are not part of that item.
+SIGNATURES_LINE = re.compile(r"^signatures?$", re.IGNORECASE)
+
 MAX_HEADING_CHARS = 200  # the longest real heading is about 120 characters
 MAX_PART_LINE_CHARS = 60
 
@@ -243,7 +246,11 @@ def _cut(
     titles: dict[str, str],
     structure_lines: set[int],
 ) -> list[SectionText]:
-    """Cut the paragraphs at the chosen headings. Sections with no text are left out."""
+    """Cut the paragraphs at the chosen headings. Sections with no text are left out.
+
+    The text before the first heading is the cover page. The signatures after
+    the last item, and whatever a filing prints after those, are the closing pages.
+    """
 
     def text_between(start: int, end: int) -> list[str]:
         return [paragraphs[line] for line in range(start, end) if line not in structure_lines]
@@ -252,9 +259,25 @@ def _cut(
     cover = text_between(0, headings[0].line)
     if cover:
         sections.append(SectionText(item="", title="Cover page", paragraphs=cover))
-    next_lines = [heading.line for heading in headings[1:]] + [len(paragraphs)]
+    closing_line = _first_closing_line(paragraphs, after=headings[-1].line)
+    next_lines = [heading.line for heading in headings[1:]] + [closing_line]
     for heading, next_line in zip(headings, next_lines, strict=True):
         text = text_between(heading.line + 1, next_line)
         if text:
             sections.append(SectionText(heading.label, titles[heading.label], text))
+    closing = text_between(closing_line, len(paragraphs))
+    if closing:
+        sections.append(SectionText(item="", title="Closing pages", paragraphs=closing))
     return sections
+
+
+def _first_closing_line(paragraphs: list[str], after: int) -> int:
+    """Where the signatures start, or the end of the document if there are none.
+
+    Only lines after the last heading are looked at, because a table of
+    contents has an entry called "Signatures" as well.
+    """
+    for line in range(after + 1, len(paragraphs)):
+        if SIGNATURES_LINE.match(paragraphs[line]):
+            return line
+    return len(paragraphs)

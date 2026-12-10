@@ -254,6 +254,48 @@ def test_statements_printed_without_a_heading_start_at_their_contents_entry() ->
     assert sections[2].paragraphs == discussion
 
 
+def test_the_signatures_are_not_part_of_the_last_item() -> None:
+    paragraphs = [
+        "Item 15. Exhibits and Financial Statement Schedules",
+        "The exhibits are listed below.",
+        "Item 16. Form 10-K Summary",
+        "None.",
+        "SIGNATURES",
+        "Pursuant to the requirements of the Securities Exchange Act of 1934.",
+        "/s/ A. Person, Chief Executive Officer",
+        # A few companies print their financial statements after the signatures.
+        "CONSOLIDATED BALANCE SHEETS",
+    ]
+
+    sections = split_into_sections(paragraphs, "10-K")
+
+    assert [(section.item, section.title) for section in sections] == [
+        ("Item 15", "Exhibits and Financial Statement Schedules"),
+        ("Item 16", "Form 10-K Summary"),
+        ("", "Closing pages"),
+    ]
+    assert sections[1].paragraphs == ["None."]
+    assert sections[2].paragraphs == paragraphs[4:]
+
+
+def test_the_word_signatures_before_the_last_item_does_not_start_the_closing_pages() -> None:
+    paragraphs = [
+        "Example Corp",
+        "Item 1. | Business | 1",
+        "Item 1A. | Risk Factors | 5",
+        "Signatures",  # an entry in the table of contents
+        "Item 1. Business",
+        "We make widgets and sell them in forty countries.",
+        "Item 1A. Risk Factors",
+        "Widgets may go out of fashion, which would reduce our sales.",
+    ]
+
+    sections = split_into_sections(paragraphs, "10-K")
+
+    assert labels(sections) == ["", "Item 1", "Item 1A"]
+    assert "Signatures" in sections[0].paragraphs
+
+
 def test_item_numbers_the_form_does_not_have_are_ignored() -> None:
     paragraphs = ["Item 1. Business", "About us.", "Item 99. Something Else", "More about us."]
 
