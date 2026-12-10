@@ -1,8 +1,10 @@
 # Runs on every push: lint, type checks, tests and builds for both halves of the app.
+# On main it then publishes the API's container image for the Azure deployment.
 name: CI
 
 on:
   push:
+  workflow_dispatch: # adds a "Run workflow" button on the Actions page
 
 # A newer push to the same branch cancels the run that is still in progress.
 concurrency:
@@ -99,3 +101,32 @@ jobs:
 
       - name: Build the production image
         run: docker build --target prod -t footnote-api backend
+
+  publish-api-image:
+    name: Publish API image
+    # Only code that passed every check above is published, and only from main
+    # (or when someone starts this workflow by hand on another branch).
+    needs: [backend, frontend, api-image]
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # allows pushing to the GitHub Container Registry (ghcr.io)
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Sign in to the GitHub Container Registry
+        env:
+          # A short-lived token GitHub creates for this run. Nothing to set up.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push the image
+        run: |
+          # Image names must be lower case; ${VAR,,} lower-cases the owner's name.
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/footnote-api"
+          # Tagged with the commit id, so a deployment says exactly which code it runs.
+          docker build --target prod \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --tag "$image:$GITHUB_SHA" --tag "$image:latest" backend
+          docker push --all-tags "$image"
