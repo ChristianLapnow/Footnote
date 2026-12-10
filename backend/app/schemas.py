@@ -29,6 +29,13 @@ class CompanyOut(BaseModel):
     filings: list[FilingOut]
 
 
+class ReadyCompanyOut(BaseModel):
+    """A company that has a filing ready to read: a place to start."""
+
+    ticker: str
+    name: str
+
+
 class SectionSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

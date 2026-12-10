@@ -73,7 +73,7 @@ export function FilingReader({ filing }: { filing: FilingDetail }) {
                     <span className="sections__item">{section.item}</span>{' '}
                   </>
                 )}
-                <span>{section.title}</span>
+                <span className="sections__title">{section.title}</span>
               </Link>
             </li>
           ))}
@@ -81,8 +81,15 @@ export function FilingReader({ filing }: { filing: FilingDetail }) {
       </nav>
 
       <section className="reading">
+        {/* The item number sits on its own line above the title, but stays part of
+            the heading, so it reads "Item 1A. Risk Factors" to a screen reader. */}
         <h2 className="reading__heading" ref={heading} tabIndex={-1}>
-          {sectionHeading(current)}
+          {current.item !== '' && (
+            <>
+              <span className="reading__item">{current.item}.</span>{' '}
+            </>
+          )}
+          <span className="reading__title">{current.title}</span>
         </h2>
         {/* `key` gives each section its own SectionText, so the text of the
             previous section can never be shown under the new heading. */}

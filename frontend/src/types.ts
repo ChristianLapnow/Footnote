@@ -25,6 +25,12 @@ export interface Company {
   filings: Filing[]
 }
 
+/** A company with a filing ready to read: a place to start. */
+export interface ReadyCompany {
+  ticker: string
+  name: string
+}
+
 export interface SectionSummary {
   id: number
   position: number

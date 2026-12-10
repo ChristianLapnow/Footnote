@@ -4,6 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.companies import readable_name
 from app.config import get_settings
 from app.db import DbSession
 from app.deps import Edgar, Embedding
@@ -32,7 +33,7 @@ def get_filing(filing_id: int, db: DbSession) -> FilingDetail:
     return FilingDetail(
         **FilingOut.model_validate(filing).model_dump(),
         error=filing.error,
-        company_name=company.name,
+        company_name=readable_name(company.name),
         company_tickers=company.tickers,
         sections=[SectionSummary.model_validate(section) for section in sections],
     )

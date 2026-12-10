@@ -1,7 +1,8 @@
 // Every call to the backend goes through this file, so the rest of the app
 // never builds URLs or parses responses itself.
 
-import type { Company, Filing, FilingDetail, Health, Section } from './types'
+import type {
+  ReadyCompany, Company, Filing, FilingDetail, Health, Section } from './types'
 
 // Set at build time. Vite only exposes variables whose names start with VITE_.
 const API_URL: string = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
@@ -41,6 +42,11 @@ export function errorMessage(error: unknown): string {
 
 export function getHealth(): Promise<Health> {
   return request<Health>('/health')
+}
+
+/** Companies with a filing ready to read, in ticker order. */
+export function getReadyCompanies(): Promise<ReadyCompany[]> {
+  return request<ReadyCompany[]>('/companies')
 }
 
 /** Look up a company by ticker, with its recent annual and quarterly reports. */

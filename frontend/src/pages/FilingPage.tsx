@@ -100,17 +100,29 @@ export function FilingPage({ pollMs = 2000 }: { pollMs?: number }) {
 
   return (
     <article className="filing">
-      <p className="title-context">
-        {ticker ? <Link to={`/company/${ticker}`}>{filing.company_name}</Link> : filing.company_name}
-      </p>
-      <h1 className="title">{formLabel(filing.form_type)}</h1>
-      <p className="filing__meta">
-        {period && <span>{period}</span>}
-        <span>Filed {formatDate(filing.filing_date)}</span>
-        <a href={filing.source_url} target="_blank" rel="noreferrer">
-          Original on SEC.gov
-        </a>
-      </p>
+      <header className="filing__head">
+        <div>
+          <p className="title-context">
+            {ticker ? (
+              <Link to={`/company/${ticker}`}>{filing.company_name}</Link>
+            ) : (
+              filing.company_name
+            )}
+          </p>
+          <h1 className="title">{formLabel(filing.form_type)}</h1>
+          <p className="filing__meta">
+            {period && <span>{period}</span>}
+            <a href={filing.source_url} target="_blank" rel="noreferrer">
+              Original on SEC.gov
+            </a>
+          </p>
+        </div>
+        {/* Set like the date stamp the SEC once put on paper filings. */}
+        <p className="stamp">
+          <span className="stamp__label">Filed with the SEC</span>{' '}
+          <span className="stamp__date">{formatDate(filing.filing_date)}</span>
+        </p>
+      </header>
       <div className="filing__body">{body(filing)}</div>
     </article>
   )

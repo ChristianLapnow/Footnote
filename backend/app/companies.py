@@ -5,17 +5,58 @@ asks the SEC, later searches are answered from our own tables, and the filing
 list is refreshed once it is more than a day old.
 """
 
+import re
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.models import Company, Filing
+from app.models import Company, Filing, FilingStatus
 from app.sec.client import CompanySubmissions, EdgarClient, EdgarUnavailable
 
 REFRESH_AFTER = timedelta(hours=24)
 FILINGS_SHOWN = 12  # roughly three years: 3 annual reports and 9 quarterly ones
+
+
+# A note the SEC adds after some names, about the company's state or history:
+# "COSTCO WHOLESALE CORP /NEW", "BANK OF AMERICA CORP /DE/".
+SEC_NAME_NOTE = re.compile(r"(\s*/[A-Z]+/?)+$")
+
+# Short words in capitals are usually abbreviations (CME, IBM) and stay in
+# capitals, except these, which are ordinary words in company names.
+SHORT_WORDS = {"INC", "CO", "LTD", "THE", "NEW", "ONE", "AIR", "OIL", "GAS", "BAY", "SUN"}
+LOWER_WORDS = {"OF", "AND", "FOR", "ON", "IN", "AT"}  # small words inside a name
+
+
+def readable_name(stored: str) -> str:
+    """A company's name as people write it: "ABBOTT LABORATORIES" -> "Abbott Laboratories".
+
+    The SEC keeps many names in capitals. A name that already has small letters
+    was written that way by the company ("AbbVie Inc.") and is kept as it is.
+    The stored name is not changed; this is only how it is shown.
+    """
+    name = SEC_NAME_NOTE.sub("", stored.strip())
+    if any(char.islower() for char in name):
+        return name
+    words = name.split(" ")
+    return " ".join(_readable_word(word, first=index == 0) for index, word in enumerate(words))
+
+
+def _readable_word(word: str, first: bool) -> str:
+    if word in LOWER_WORDS and not first:
+        return word.lower()
+    # Each part of a hyphenated name gets its own capital: Archer-Daniels-Midland.
+    return "-".join(_readable_part(part) for part in word.split("-"))
+
+
+def _readable_part(part: str) -> str:
+    letters = re.sub(r"[^A-Z]", "", part)
+    # Abbreviations (CME, IBM) and words with digits or "&" (3M, AT&T) stay in capitals.
+    if not part.replace(".", "").isalpha() or (len(letters) <= 3 and letters not in SHORT_WORDS):
+        return part
+    # Mc names keep the capital after the prefix: McDonalds.
+    return re.sub(r"^Mc([a-z])", lambda match: "Mc" + match.group(1).upper(), part.capitalize())
 
 
 def normalize_ticker(raw: str) -> str:
@@ -50,6 +91,20 @@ def recent_filings(db: Session, company: Company) -> list[Filing]:
         .order_by(Filing.filing_date.desc(), Filing.id.desc())
         .limit(FILINGS_SHOWN)
     )
+    return list(db.scalars(query))
+
+
+def ready_companies(db: Session, limit: int = 12) -> list[Company]:
+    """Companies with at least one filing ready to read, in ticker order.
+
+    These open at once, so the home page can offer them as places to start.
+    """
+    has_ready_filing = (
+        select(Filing.id)
+        .where(Filing.company_id == Company.id, Filing.status == FilingStatus.READY)
+        .exists()
+    )
+    query = select(Company).where(has_ready_filing).order_by(Company.tickers[1]).limit(limit)
     return list(db.scalars(query))
 
 

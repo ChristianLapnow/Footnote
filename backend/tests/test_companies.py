@@ -70,7 +70,7 @@ def test_ticker_matches_whatever_its_case_or_share_class_separator(
     response = client.get("/companies/brk.b")
 
     assert response.status_code == 200
-    assert response.json()["name"] == "BERKSHIRE HATHAWAY INC"
+    assert response.json()["name"] == "Berkshire Hathaway Inc"
 
 
 def test_a_malformed_ticker_is_rejected_without_calling_the_sec(
@@ -176,3 +176,39 @@ def test_a_missing_contact_email_is_a_503_that_says_what_to_set(client: TestClie
 
     assert response.status_code == 503
     assert "SEC_CONTACT_EMAIL" in response.json()["detail"]
+
+
+def test_ready_companies_lists_only_companies_with_a_filing_ready_to_read(
+    client: TestClient, sec: FakeSec, db: Session
+) -> None:
+    # The home page offers these as places to start, so each one must open at once.
+    add_apple(sec)
+    sec.add_company(
+        "MCD", 63908, "MCDONALDS CORP", [filing_row("10-K", "0000063908-25-000001", "2025-02-20")]
+    )
+    sec.add_company(
+        "ZZZ", 1, "Nothing Ready Inc.", [filing_row("10-K", "0000000001-25-000001", "2025-02-20")]
+    )
+    for ticker in ("AAPL", "MCD", "ZZZ"):
+        client.get(f"/companies/{ticker}")
+    db.execute(
+        update(Filing)
+        .where(Filing.accession_number.in_(["0000320193-24-000123", "0000063908-25-000001"]))
+        .values(status="ready")
+    )
+    db.commit()
+
+    response = client.get("/companies")
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {"ticker": "AAPL", "name": "Apple Inc."},
+        {"ticker": "MCD", "name": "McDonalds Corp"},
+    ]
+
+
+def test_ready_companies_is_empty_before_anything_has_been_read(client: TestClient) -> None:
+    response = client.get("/companies")
+
+    assert response.status_code == 200
+    assert response.json() == []
