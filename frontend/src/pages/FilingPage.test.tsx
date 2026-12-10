@@ -81,6 +81,44 @@ test('choosing another section shows its text and marks it as current', async ()
   expect(screen.getByRole('heading', { name: 'Item 1A. Risk Factors' })).toHaveFocus()
 })
 
+test('the section list opens from a button and closes when a section is chosen', async () => {
+  // On a narrow screen the list is folded away behind this button.
+  mockApi({
+    'GET /filings/7': READY_FILING,
+    'GET /filings/7/sections/12': BUSINESS,
+    'GET /filings/7/sections/13': RISK_FACTORS,
+  })
+  renderFilingPage()
+
+  const toggle = await screen.findByRole('button', { name: 'Sections Item 1. Business' })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+  await userEvent.click(toggle)
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+
+  await userEvent.click(screen.getByRole('link', { name: 'Item 1A Risk Factors' }))
+  const closed = await screen.findByRole('button', { name: 'Sections Item 1A. Risk Factors' })
+  expect(closed).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('the end of a section links to the sections before and after it', async () => {
+  mockApi({
+    'GET /filings/7': READY_FILING,
+    'GET /filings/7/sections/12': BUSINESS,
+    'GET /filings/7/sections/13': RISK_FACTORS,
+  })
+  renderFilingPage()
+
+  expect(await screen.findByRole('link', { name: 'Previous: Cover page' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('link', { name: 'Next: Item 1A. Risk Factors' }))
+
+  expect(await screen.findByText('Demand for phones may fall.')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Item 1A. Risk Factors' })).toHaveFocus()
+  expect(screen.getByRole('link', { name: 'Previous: Item 1. Business' })).toBeInTheDocument()
+  // The last section has nothing after it.
+  expect(screen.queryByRole('link', { name: /^Next:/ })).not.toBeInTheDocument()
+})
+
 test('the section in the address is the one shown', async () => {
   mockApi({ 'GET /filings/7': READY_FILING, 'GET /filings/7/sections/13': RISK_FACTORS })
   renderFilingPage('/filings/7?section=13')

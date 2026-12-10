@@ -371,6 +371,11 @@ a:hover {
   overflow-y: auto;
 }
 
+/* The button that opens the list is for narrow screens only (see the end of this file). */
+.sections__toggle {
+  display: none;
+}
+
 .sections__list {
   margin: 0;
   padding: 0;
@@ -523,6 +528,41 @@ a:hover {
   font-weight: 500;
 }
 
+/* The links at the end of a section to the ones before and after it. */
+.turn {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-8);
+  margin-top: var(--space-12);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--ink);
+}
+
+.turn__link {
+  max-width: 28ch;
+  padding: var(--space-2) 0;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.turn__link:hover {
+  text-decoration: underline;
+}
+
+.turn__link--next {
+  margin-left: auto;
+  text-align: right;
+}
+
+/* "Previous:" or "Next:", on a line of its own above the section's name. */
+.turn__way {
+  display: block;
+  font-size: var(--text-small);
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
 /* ---------- Page not found ---------- */
 
 .not-found {
@@ -544,18 +584,94 @@ a:hover {
     text-align: left;
   }
 
-  /* The section list moves above the text and scrolls inside its own box. */
+  /*
+    The section list becomes a bar that stays at the top of the screen while
+    the text scrolls under it. The bar names the open section; pressing it
+    unfolds the list.
+  */
   .reader {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-8);
+    gap: var(--space-6);
   }
 
   .sections {
-    position: static;
-    max-height: 14rem;
-    border: 1px solid var(--rule);
-    border-radius: 3px;
-    background: var(--surface);
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    max-height: none;
+    overflow: visible;
+    /* Reach the edges of the screen, across the page's side padding. */
+    margin: 0 calc(-1 * var(--space-6));
+    border-bottom: 1px solid var(--rule);
+    background: var(--paper);
+  }
+
+  .sections__toggle {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: 3rem;
+    padding: var(--space-3) var(--space-6);
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .sections__toggle-label {
+    font-size: var(--text-small);
+    font-weight: 500;
+    color: var(--accent);
+  }
+
+  /* A small arrowhead drawn with two borders: down when closed, up when open. */
+  .sections__toggle-label::after {
+    content: '';
+    display: inline-block;
+    width: 0.4em;
+    height: 0.4em;
+    margin-left: var(--space-2);
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: translateY(-0.2em) rotate(45deg);
+  }
+
+  .sections__toggle[aria-expanded='true'] .sections__toggle-label::after {
+    transform: translateY(0.05em) rotate(-135deg);
+  }
+
+  /* The open section's name, cut short with "…" if it does not fit. */
+  .sections__toggle-current {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: var(--text-small);
+    color: var(--ink-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sections__list {
+    display: none;
+  }
+
+  .sections__list--open {
+    display: block;
+    max-height: 60vh;
+    overflow-y: auto;
+    padding: 0 var(--space-6) var(--space-4);
+  }
+
+  .sections__link {
+    padding: var(--space-3);
+  }
+
+  /* Leave room for the bar when a heading is scrolled to. */
+  .reading__heading {
+    scroll-margin-top: 4.5rem;
   }
 }
 
