@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { columnHeadingRows, isFigure, toBlocks } from './tables'
+import { columnHeadingRows, isFigure, toBlocks, withoutContentsLines } from './blocks'
 
 /** Number the lines the way the reader does, so each has a key. */
 function lines(...texts: string[]) {
@@ -93,4 +93,97 @@ test('a table of words has no column headings to place', () => {
   ].map((cells, index) => ({ key: `k${index}`, cells }))
 
   expect(columnHeadingRows(rows)).toBe(0)
+})
+
+const PROSE =
+  'Sales grew in every segment during the quarter, led by continued demand for diagnostic products in the United States and abroad.'
+
+test('a short line without end punctuation above a paragraph is a heading', () => {
+  const blocks = toBlocks(
+    lines(
+      '2026 Outlook',
+      PROSE,
+      'Fiscal 2025 Compared to Fiscal 2024',
+      PROSE,
+      'We face intense competition.',
+      PROSE,
+    ),
+  )
+
+  expect(blocks.map((block) => block.kind)).toEqual([
+    'heading',
+    'paragraph',
+    'heading', // a year at the end is not an amount
+    'paragraph',
+    'paragraph', // ends like a sentence
+    'paragraph',
+  ])
+})
+
+test('a short line above a table is a heading, and a line in brackets is a note', () => {
+  const blocks = toBlocks(
+    lines(
+      'Abbott Laboratories and Subsidiaries',
+      'Condensed Consolidated Balance Sheet',
+      '(Unaudited)',
+      '(dollars in millions)',
+      'Cash | $4,052 | $8,522',
+    ),
+  )
+
+  expect(blocks.map((block) => block.kind)).toEqual([
+    'paragraph', // the line below it is not text or a table
+    'heading',
+    'note',
+    'note',
+    'table',
+  ])
+})
+
+test('lines that are not headings: lists, sentences that introduce a table, the last line', () => {
+  const blocks = toBlocks(
+    lines(
+      '•supply shortages',
+      PROSE,
+      'Total preliminary allocation of fair value $20.6', // the last row of a two-column table
+      PROSE,
+      'The detail of various balance sheet components is as follows:',
+      'Cash | 1 | 2',
+      'Total',
+    ),
+  )
+
+  expect(blocks.map((block) => block.kind)).toEqual([
+    'paragraph',
+    'paragraph',
+    'paragraph',
+    'paragraph',
+    'paragraph',
+    'table',
+    'paragraph',
+  ])
+})
+
+test('contents-page lines at the start of a section are left out', () => {
+  const kept = withoutContentsLines(
+    lines(
+      'Condensed Consolidated Statement of Earnings 3',
+      'Condensed Consolidated Balance Sheet 5',
+      'Item 4. Controls and Procedures 34',
+      'Signature 37',
+      'Abbott Laboratories and Subsidiaries',
+      'Germany 12',
+    ),
+  )
+
+  expect(kept.map((line) => line.text)).toEqual(['Abbott Laboratories and Subsidiaries', 'Germany 12'])
+})
+
+test('lines ending in numbers are kept when they are not a contents page', () => {
+  // Too few of them, or page numbers that go backwards.
+  const few = lines('Nine Months Ended September 30', 'Years ended December 31', PROSE)
+  const backwards = lines('Ireland 431', 'Germany 12', 'Japan 610', PROSE)
+
+  expect(withoutContentsLines(few)).toEqual(few)
+  expect(withoutContentsLines(backwards)).toEqual(backwards)
 })

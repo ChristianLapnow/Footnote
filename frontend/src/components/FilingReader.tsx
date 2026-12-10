@@ -2,7 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { errorMessage, getSection } from '../api'
 import { sectionHeading } from '../format'
-import { columnHeadingRows, isFigure, toBlocks, type Row } from '../tables'
+import {
+  columnHeadingRows,
+  isFigure,
+  toBlocks,
+  withoutContentsLines,
+  type Block,
+  type Row,
+} from '../blocks'
 import type { FilingDetail, Section, SectionSummary } from '../types'
 
 /**
@@ -110,17 +117,24 @@ function SectionText({ filingId, sectionId }: { filingId: number; sectionId: num
   )
   return (
     <div className="reading__text">
-      {toBlocks(lines).map((block) =>
-        block.kind === 'table' ? (
-          <FilingTable key={block.key} rows={block.rows} />
-        ) : (
-          <p key={block.key} className="reading__para">
-            {block.text}
-          </p>
-        ),
-      )}
+      {toBlocks(withoutContentsLines(lines)).map((block) => (
+        <ReadingBlock key={block.key} block={block} />
+      ))}
     </div>
   )
+}
+
+function ReadingBlock({ block }: { block: Block }) {
+  switch (block.kind) {
+    case 'table':
+      return <FilingTable rows={block.rows} />
+    case 'heading':
+      return <h3 className="reading__subheading">{block.text}</h3>
+    case 'note':
+      return <p className="reading__note">{block.text}</p>
+    default:
+      return <p className="reading__para">{block.text}</p>
+  }
 }
 
 /** A table from the filing: labels on the left, figures lined up on the right. */

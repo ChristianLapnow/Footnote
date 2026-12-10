@@ -436,6 +436,29 @@ a:hover {
   overflow-wrap: break-word;
 }
 
+/* A heading inside a section: more room above it than below, so it belongs to what follows. */
+.reading__subheading {
+  margin-top: var(--space-8);
+  font-family: var(--font-reading);
+  font-size: var(--text-reading);
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.reading__subheading + .reading__para,
+.reading__subheading + .reading__table-box,
+.reading__note + .reading__table-box {
+  margin-top: var(--space-2);
+}
+
+/* A line in brackets, such as "(dollars in millions)": a quiet aside to what is next to it. */
+.reading__note {
+  margin-top: var(--space-1);
+  font-size: var(--text-small);
+  color: var(--ink-muted);
+}
+
 /*
   A table from the filing, set like a ledger: a hairline under every row,
   labels on the left, figures lined up on the right.
