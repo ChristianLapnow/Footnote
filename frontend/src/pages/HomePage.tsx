@@ -1,7 +1,26 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { getReadyCompanies } from '../api'
 import { TickerSearch } from '../components/TickerSearch'
+import type { ReadyCompany } from '../types'
 
 export function HomePage() {
+  // Companies whose filings are already processed, so they open at once.
+  const [ready, setReady] = useState<ReadyCompany[]>([])
+
+  useEffect(() => {
+    let ignore = false // set if the reader leaves before the answer arrives
+    getReadyCompanies()
+      .then((companies) => {
+        if (!ignore) setReady(companies)
+      })
+      // Without the list, the search box still works, so a failure shows nothing.
+      .catch(() => {})
+    return () => {
+      ignore = true
+    }
+  }, [])
+
   return (
     <section className="home">
       <h1 className="home__title">Read what a company told the SEC, one section at a time.</h1>
@@ -11,10 +30,26 @@ export function HomePage() {
         Discussion and Analysis.
       </p>
       <TickerSearch />
-      <p className="home__examples">
-        Or start with <Link to="/company/AAPL">AAPL</Link>, <Link to="/company/MSFT">MSFT</Link>{' '}
-        or <Link to="/company/COST">COST</Link>.
-      </p>
+      {ready.length > 0 && (
+        <div className="ready">
+          <p className="ready__lead">Ready to read now:</p>
+          <ul className="ready__list">
+            {ready.map((company) => (
+              <li key={company.ticker}>
+                {/* The ticker is what shows; the name is what a screen reader hears too. */}
+                <Link
+                  className="ready__link"
+                  to={`/company/${encodeURIComponent(company.ticker)}`}
+                  aria-label={`${company.ticker}, ${company.name}`}
+                  title={company.name}
+                >
+                  {company.ticker}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   )
 }

@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.models import Company, Filing
+from app.models import Company, Filing, FilingStatus
 from app.sec.client import CompanySubmissions, EdgarClient, EdgarUnavailable
 
 REFRESH_AFTER = timedelta(hours=24)
@@ -50,6 +50,20 @@ def recent_filings(db: Session, company: Company) -> list[Filing]:
         .order_by(Filing.filing_date.desc(), Filing.id.desc())
         .limit(FILINGS_SHOWN)
     )
+    return list(db.scalars(query))
+
+
+def ready_companies(db: Session, limit: int = 12) -> list[Company]:
+    """Companies with at least one filing ready to read, in ticker order.
+
+    These open at once, so the home page can offer them as places to start.
+    """
+    has_ready_filing = (
+        select(Filing.id)
+        .where(Filing.company_id == Company.id, Filing.status == FilingStatus.READY)
+        .exists()
+    )
+    query = select(Company).where(has_ready_filing).order_by(Company.tickers[1]).limit(limit)
     return list(db.scalars(query))
 
 

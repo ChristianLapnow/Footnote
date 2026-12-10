@@ -4,16 +4,26 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path
 
-from app.companies import find_company, normalize_ticker, recent_filings
+from app.companies import find_company, normalize_ticker, ready_companies, recent_filings
 from app.db import DbSession
 from app.deps import Edgar
-from app.schemas import CompanyOut, FilingOut
+from app.schemas import CompanyOut, FilingOut, ReadyCompanyOut
 
 router = APIRouter()
 
 # Tickers are short and made of letters, digits, dots and dashes (BRK.B, BF-B).
 # Anything else is rejected here, before it reaches the database or the SEC.
 Ticker = Annotated[str, Path(pattern=r"^[A-Za-z0-9.\-]{1,10}$")]
+
+
+@router.get("/companies")
+def list_ready_companies(db: DbSession) -> list[ReadyCompanyOut]:
+    """Companies with a filing that is ready to read, for the home page to suggest."""
+    return [
+        ReadyCompanyOut(ticker=company.tickers[0], name=company.name)
+        for company in ready_companies(db)
+        if company.tickers
+    ]
 
 
 @router.get("/companies/{ticker}")
