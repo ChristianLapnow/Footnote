@@ -137,6 +137,9 @@ To preload other companies instead, name them: `python -m app.seed AAPL MSFT`.
 
 The twenty filings count towards the daily cap of 25 (`MAX_INGESTS_PER_DAY`).
 
+Nineteen of the twenty are split into the items the form prescribes. McDonald's annual report
+is the exception, for the reason given under [Known limitations](#known-limitations).
+
 ## Tests and checks
 
 With the containers running:
@@ -348,10 +351,15 @@ env.example            every setting, explained
 - Amended filings (10-K/A, 10-Q/A) are not listed.
 - For companies that file very often, the SEC's "recent filings" list goes back only about a
   year, so fewer reports are shown.
-- Some filings, mostly from large banks, point to a separate annual report instead of following
-  the standard item layout. These are shown as a single "Full document" section.
+- Some filings do not use the standard "Item 1A" headings, and are shown as a single "Full
+  document" section. McDonald's annual report is one: it has its own headings in its own order,
+  with an index of the items at the back. Some large banks point to a separate annual report
+  instead.
+- A few companies print their financial statements after the signatures instead of under Item 8
+  (Hyatt does). Those pages are shown under "Closing pages".
 - Financial tables are flattened to text. The next section says what that limits.
 - A paragraph that a page break splits in two in the original stays split.
+- A line printed at the top of every page, such as the company's name, stays in the text.
 - Ingest runs inside the API process. If the server restarts mid-ingest, the filing is marked
   `failed` and can be retried.
 
