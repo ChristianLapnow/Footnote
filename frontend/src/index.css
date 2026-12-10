@@ -1,33 +1,40 @@
 /*
   One stylesheet for the whole app.
 
+  The look is borrowed from government printing, where SEC filings come
+  from: a federal-blue band at the top, heavy black rules, a book serif for
+  the text, a plain strong sans for everything around it, a red date stamp,
+  and numbered paragraphs in the margin.
+
   Design tokens come first: every colour, font and size used below is named
   here once, so changing the look means changing this block only.
 */
 
 :root {
-  /* Colour: ledger paper, ink, and the green of an accountant's ruled lines. */
-  --paper: #f4f6f3;
-  --surface: #ffffff;
-  --ink: #17201b;
-  --ink-muted: #56615a;
-  --rule: #d3dad4;
-  --accent: #1d6a47;
-  --accent-strong: #134d33;
-  --on-accent: #ffffff;
-  --warn: #8a5200;
-  --danger: #9c2a2a;
+  /* Colour: white paper, black ink, federal blue, and the red of a date stamp. */
+  --paper: #fdfdfc;
+  --ink: #15171a;
+  --ink-muted: #4f5560;
+  --rule: #15171a;
+  --hairline: #c9ced6;
+  --tint: #eef2f8;
+  --blue: #1c3664;
+  --blue-strong: #12264a;
+  --on-blue: #ffffff;
+  --on-blue-muted: #c7d3ea;
+  --stamp: #a8281e;
+  --danger: #a8281e;
+  --selection: #c8d6ee;
 
-  /* Type: a serif made for long reading, a sans for the interface. */
-  --font-reading: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
-  --font-ui: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Type: a book serif for the filing's own words, a plain sans for the rest. */
+  --font-reading: 'Libre Caslon Text', Georgia, 'Times New Roman', serif;
+  --font-ui: 'Public Sans Variable', 'Public Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
-  /* A classic type scale. */
   --text-small: 0.875rem;
   --text-base: 1rem;
-  --text-reading: 1.125rem;
-  --text-large: 1.5rem;
-  --text-title: 2.25rem;
+  --text-reading: 1.0625rem;
+  --text-large: 1.375rem;
+  --text-title: 2.75rem;
 
   /* Space, in steps of 4px. */
   --space-1: 0.25rem;
@@ -39,8 +46,13 @@
   --space-12: 3rem;
   --space-16: 4rem;
 
-  /* The widest a line of reading text may get. */
+  /* Rules, as a printer would name them. */
+  --rule-heavy: 3px solid var(--rule);
+  --rule-light: 1px solid var(--hairline);
+
+  /* The widest a line of reading text may get, and the margin for ¶ numbers. */
   --measure: 68ch;
+  --margin-numbers: 2.75rem;
 }
 
 *,
@@ -51,6 +63,7 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  scrollbar-color: var(--ink-muted) var(--paper);
 }
 
 body {
@@ -62,6 +75,11 @@ body {
   line-height: 1.5;
 }
 
+::selection {
+  background: var(--selection);
+  color: var(--ink);
+}
+
 h1,
 h2,
 h3,
@@ -70,17 +88,19 @@ p {
 }
 
 a {
-  color: var(--accent);
-  text-underline-offset: 0.15em;
+  color: var(--blue);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
 }
 
 a:hover {
-  color: var(--accent-strong);
+  color: var(--blue-strong);
+  text-decoration-thickness: 2px;
 }
 
 /* A visible outline for anyone moving through the page with a keyboard. */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
 
@@ -90,46 +110,72 @@ a:hover {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  max-width: 72rem;
-  margin: 0 auto;
-  padding: 0 var(--space-6);
 }
 
+/* The centred column every part of the page sits in. */
+.frame {
+  width: 100%;
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: 0 var(--space-8);
+}
+
+/* The band across the top, in federal blue. */
 .masthead {
-  padding: var(--space-6) 0;
+  background: var(--blue);
+  color: var(--on-blue);
+}
+
+.masthead__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-6);
+  padding-top: var(--space-4);
+  padding-bottom: var(--space-4);
 }
 
 .wordmark {
-  font-family: var(--font-reading);
-  font-size: var(--text-large);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--ink);
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: var(--on-blue);
   text-decoration: none;
 }
 
 .wordmark:hover {
-  color: var(--ink);
+  color: var(--on-blue);
 }
 
 .wordmark sup {
-  font-size: 0.55em;
-  font-weight: 500;
-  color: var(--accent);
   margin-left: 0.1em;
+  font-size: 0.55em;
+  font-weight: 600;
+  color: var(--on-blue-muted);
+}
+
+.masthead__note {
+  font-size: var(--text-small);
+  color: var(--on-blue-muted);
+}
+
+.masthead :focus-visible {
+  outline-color: var(--on-blue);
 }
 
 .content {
   flex: 1;
-  padding: var(--space-8) 0 var(--space-16);
+  padding-top: var(--space-8);
+  padding-bottom: var(--space-16);
 }
 
 /*
   The footer is set like the footnotes of a printed page: a short rule,
-  then the numbered note. It is the one decorative idea in the design.
+  then the numbered note.
 */
 .footnotes {
-  padding: var(--space-4) 0 var(--space-8);
+  padding-top: var(--space-4);
+  padding-bottom: var(--space-8);
   font-size: var(--text-small);
   color: var(--ink-muted);
 }
@@ -138,7 +184,7 @@ a:hover {
   content: '';
   display: block;
   width: 9rem;
-  border-top: 1px solid var(--ink-muted);
+  border-top: 1px solid var(--ink);
   margin-bottom: var(--space-3);
 }
 
@@ -150,8 +196,8 @@ a:hover {
 }
 
 .footnote sup {
-  color: var(--accent);
-  font-weight: 500;
+  font-weight: 700;
+  color: var(--blue);
 }
 
 .server-status--unreachable {
@@ -160,19 +206,19 @@ a:hover {
 
 /* ---------- Pieces shared by several pages ---------- */
 
-/* The main heading of a page. */
+/* The main heading of a page: the plain, heavy sans of a government title page. */
 .title {
-  font-family: var(--font-reading);
-  font-size: clamp(1.75rem, 1.3rem + 1.8vw, var(--text-title));
-  font-weight: 500;
-  line-height: 1.2;
-  letter-spacing: -0.015em;
+  font-size: clamp(2rem, 1.4rem + 2.2vw, var(--text-title));
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
   text-wrap: balance;
 }
 
 /* The line above a title that says what it belongs to: a ticker, a company. */
 .title-context {
   margin-bottom: var(--space-2);
+  font-weight: 600;
   color: var(--ink-muted);
 }
 
@@ -187,8 +233,8 @@ a:hover {
 }
 
 .notice__lead {
-  font-family: var(--font-reading);
   font-size: var(--text-large);
+  font-weight: 700;
   color: var(--ink);
 }
 
@@ -199,18 +245,22 @@ a:hover {
 
 .button {
   padding: var(--space-3) var(--space-6);
-  border: 1px solid var(--accent);
-  border-radius: 3px;
-  background: var(--accent);
-  color: var(--on-accent);
+  border: 2px solid var(--blue);
+  border-radius: 2px;
+  background: var(--blue);
+  color: var(--on-blue);
   font: inherit;
-  font-weight: 500;
+  font-weight: 700;
   cursor: pointer;
 }
 
 .button:hover {
-  border-color: var(--accent-strong);
-  background: var(--accent-strong);
+  border-color: var(--blue-strong);
+  background: var(--blue-strong);
+}
+
+.button:active {
+  transform: translateY(1px);
 }
 
 /* ---------- Ticker search ---------- */
@@ -223,7 +273,7 @@ a:hover {
   display: block;
   margin-bottom: var(--space-2);
   font-size: var(--text-small);
-  font-weight: 500;
+  font-weight: 700;
 }
 
 .ticker-search__controls {
@@ -233,16 +283,22 @@ a:hover {
 }
 
 .ticker-search__input {
-  width: 11rem;
+  width: 12rem;
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--ink-muted);
-  border-radius: 3px;
-  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  background: #ffffff;
   color: var(--ink);
+  caret-color: var(--blue);
   font: inherit;
-  font-size: var(--text-reading);
-  letter-spacing: 0.04em;
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   text-transform: uppercase; /* tickers are written in capitals */
+}
+
+.ticker-search__input[aria-invalid='true'] {
+  border-color: var(--danger);
 }
 
 .ticker-search__problem {
@@ -251,27 +307,29 @@ a:hover {
   color: var(--danger);
 }
 
-/* ---------- Home ---------- */
+/* ---------- Home: a title page ---------- */
 
 .home {
-  max-width: 44rem;
+  max-width: 50rem;
   padding-top: var(--space-12);
 }
 
 .home__title {
-  font-family: var(--font-reading);
-  font-size: clamp(1.75rem, 1.2rem + 2.4vw, var(--text-title));
-  font-weight: 500;
-  line-height: 1.2;
-  letter-spacing: -0.015em;
+  padding-bottom: var(--space-6);
+  border-bottom: var(--rule-heavy);
+  font-size: clamp(2.25rem, 1.3rem + 3.6vw, 4rem);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
   text-wrap: balance;
 }
 
 .home__lede {
   margin-top: var(--space-6);
-  max-width: 60ch;
-  font-size: var(--text-reading);
-  color: var(--ink-muted);
+  max-width: 58ch;
+  font-family: var(--font-reading);
+  font-size: 1.1875rem;
+  line-height: 1.6;
 }
 
 .home__examples {
@@ -280,22 +338,26 @@ a:hover {
   color: var(--ink-muted);
 }
 
+.home__examples a {
+  font-weight: 700;
+}
+
 /* ---------- Company: the list of filings ---------- */
 
 .company__empty {
   margin-top: var(--space-8);
 }
 
-/* Set like a ledger: a heavy rule on top, a hairline under every row. */
+/* Set like a register: a heavy rule on top, a hairline under every row. */
 .filings {
   margin: var(--space-8) 0 0;
   padding: 0;
   list-style: none;
-  border-top: 2px solid var(--ink);
+  border-top: var(--rule-heavy);
 }
 
 .filings__item {
-  border-bottom: 1px solid var(--rule);
+  border-bottom: var(--rule-light);
 }
 
 /* The whole row is the link, so it is an easy target to click or tap. */
@@ -310,13 +372,13 @@ a:hover {
 }
 
 .filings__link:hover {
-  background: var(--surface);
+  background: var(--tint);
   color: var(--ink);
 }
 
 .filings__form {
-  font-weight: 500;
-  color: var(--accent);
+  font-weight: 700;
+  color: var(--blue);
 }
 
 .filings__link:hover .filings__form {
@@ -325,10 +387,12 @@ a:hover {
 
 .filings__filed {
   color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .filings__status {
   font-size: var(--text-small);
+  font-weight: 600;
   color: var(--ink-muted);
   text-align: right;
 }
@@ -342,6 +406,15 @@ a:hover {
 
 /* ---------- Filing: details, section list, text ---------- */
 
+.filing__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-6);
+  align-items: end;
+  padding-bottom: var(--space-6);
+  border-bottom: var(--rule-heavy);
+}
+
 .filing__meta {
   display: flex;
   flex-wrap: wrap;
@@ -350,19 +423,42 @@ a:hover {
   color: var(--ink-muted);
 }
 
+/* The red date stamp the SEC once put on paper filings, struck a little crooked. */
+.stamp {
+  padding: var(--space-2) var(--space-4) 0.375rem;
+  border: 2px solid var(--stamp);
+  border-radius: 3px;
+  color: var(--stamp);
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  text-transform: uppercase;
+  transform: rotate(-4deg);
+}
+
+.stamp__label {
+  display: block;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+}
+
+.stamp__date {
+  display: block;
+  font-size: 1.125rem;
+  letter-spacing: 0.02em;
+}
+
 .filing__body {
   margin-top: var(--space-8);
-  padding-top: var(--space-8);
-  border-top: 2px solid var(--ink);
 }
 
 .reader {
   display: grid;
-  grid-template-columns: 15rem minmax(0, 1fr);
+  grid-template-columns: 16rem minmax(0, 1fr);
   gap: var(--space-12);
 }
 
-/* The section list stays in view while the text beside it scrolls. */
+/* The contents list stays in view while the text beside it scrolls. */
 .sections {
   position: sticky;
   top: var(--space-4);
@@ -380,48 +476,68 @@ a:hover {
   margin: 0;
   padding: 0;
   list-style: none;
+  border-top: var(--rule-heavy);
+}
+
+.sections__list li {
+  border-bottom: var(--rule-light);
 }
 
 .sections__link {
   display: block;
-  padding: var(--space-2) var(--space-3);
-  border-left: 2px solid var(--rule);
-  color: var(--ink-muted);
+  padding: var(--space-3) var(--space-2);
+  color: var(--ink);
   font-size: var(--text-small);
-  line-height: 1.4;
+  line-height: 1.35;
   text-decoration: none;
 }
 
 .sections__link:hover {
-  border-left-color: var(--ink-muted);
+  background: var(--tint);
   color: var(--ink);
 }
 
-/* The open section. The same attribute tells screen readers which one it is. */
-.sections__link[aria-current] {
-  border-left-color: var(--accent);
-  color: var(--ink);
-  font-weight: 500;
-}
-
+/* The item number on its own line, in blue, above the section's name. */
 .sections__item {
+  display: block;
+  margin-bottom: 0.125rem;
+  font-weight: 700;
+  color: var(--blue);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+}
+
+/* The open section: a heavy underline the width of the row, and bold text. */
+.sections__link[aria-current] {
+  box-shadow: inset 0 -3px 0 var(--blue);
+  font-weight: 700;
 }
 
 .reading {
   min-width: 0;
-  max-width: var(--measure);
+  max-width: calc(var(--measure) + var(--margin-numbers));
 }
 
 .reading__heading {
-  font-family: var(--font-reading);
-  font-size: clamp(1.375rem, 1.1rem + 1.2vw, 1.75rem);
-  font-weight: 500;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-  text-wrap: balance;
   scroll-margin-top: var(--space-6);
+  text-wrap: balance;
+}
+
+/* "Part I, Item 2." in the plain sans, above the title in the book serif. */
+.reading__item {
+  display: block;
+  margin-bottom: var(--space-2);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--blue);
+}
+
+.reading__title {
+  display: block;
+  font-family: var(--font-reading);
+  font-size: clamp(1.625rem, 1.2rem + 1.3vw, 2.125rem);
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
 }
 
 /* The heading takes focus only from code, when a section is chosen. */
@@ -429,26 +545,51 @@ a:hover {
   outline: none;
 }
 
+/*
+  The text of a section. Its paragraphs are numbered in the left margin
+  (¶ 1, ¶ 2 …), so a passage can be pointed to by number.
+*/
 .reading__text {
-  margin-top: var(--space-6);
+  margin-top: var(--space-8);
+  padding-left: var(--margin-numbers);
+  counter-reset: paragraph;
 }
 
 .reading__para {
+  position: relative;
   margin-top: var(--space-4);
   font-family: var(--font-reading);
   font-size: var(--text-reading);
-  line-height: 1.65;
+  line-height: 1.75;
   overflow-wrap: break-word;
+  counter-increment: paragraph;
+}
+
+/* The number is drawn, not written, so screen readers skip it ("/ ''"). */
+.reading__para::before {
+  content: '¶ ' counter(paragraph) / '';
+  position: absolute;
+  left: calc(-1 * var(--margin-numbers));
+  top: 0.3em;
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.75;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 /* A heading inside a section: more room above it than below, so it belongs to what follows. */
 .reading__subheading {
-  margin-top: var(--space-8);
-  font-family: var(--font-reading);
-  font-size: var(--text-reading);
-  font-weight: 600;
-  line-height: 1.35;
+  margin-top: var(--space-12);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.3;
   text-wrap: balance;
+}
+
+.reading__text > .reading__subheading:first-child {
+  margin-top: 0;
 }
 
 .reading__subheading + .reading__para,
@@ -465,8 +606,8 @@ a:hover {
 }
 
 /*
-  A table from the filing, set like a ledger: a hairline under every row,
-  labels on the left, figures lined up on the right.
+  A table from the filing, set the way government tables are: a heavy rule
+  on top, a hairline under every row, labels left and figures right.
 */
 .reading__table-box {
   margin-top: var(--space-6);
@@ -480,16 +621,17 @@ a:hover {
 .reading__table {
   width: 100%;
   border-collapse: collapse;
-  border-top: 1px solid var(--ink);
+  border-top: var(--rule-heavy);
+  border-bottom: 1px solid var(--rule);
   font-size: var(--text-small);
   line-height: 1.4;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .reading__table th,
 .reading__table td {
   padding: var(--space-2) 0 var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--rule);
+  border-bottom: var(--rule-light);
   font-weight: 400;
   text-align: left;
   vertical-align: bottom;
@@ -512,7 +654,9 @@ a:hover {
 
 /* A column heading: over one column it lines up with the figures below. */
 .reading__table .reading__column {
-  color: var(--ink-muted);
+  border-bottom: 1px solid var(--rule);
+  font-size: 0.8125rem;
+  font-weight: 700;
   text-align: right;
   white-space: nowrap;
 }
@@ -525,7 +669,7 @@ a:hover {
 /* A heading inside a table, such as "Current assets:". */
 .reading__table .reading__group {
   padding-top: var(--space-4);
-  font-weight: 500;
+  font-weight: 700;
 }
 
 /* The links at the end of a section to the ones before and after it. */
@@ -534,15 +678,16 @@ a:hover {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-4) var(--space-8);
-  margin-top: var(--space-12);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--ink);
+  margin-top: var(--space-16);
+  margin-left: var(--margin-numbers);
+  padding-top: var(--space-3);
+  border-top: var(--rule-heavy);
 }
 
 .turn__link {
-  max-width: 28ch;
+  max-width: 30ch;
   padding: var(--space-2) 0;
-  font-weight: 500;
+  font-weight: 700;
   text-decoration: none;
 }
 
@@ -576,6 +721,10 @@ a:hover {
 /* ---------- Narrow screens ---------- */
 
 @media (max-width: 52rem) {
+  .frame {
+    padding: 0 var(--space-6);
+  }
+
   .filings__link {
     grid-template-columns: 1fr 1fr;
   }
@@ -584,8 +733,18 @@ a:hover {
     text-align: left;
   }
 
+  .filing__head {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .stamp {
+    justify-self: start;
+    transform: rotate(-3deg);
+  }
+
   /*
-    The section list becomes a bar that stays at the top of the screen while
+    The contents list becomes a bar that stays at the top of the screen while
     the text scrolls under it. The bar names the open section; pressing it
     unfolds the list.
   */
@@ -602,7 +761,7 @@ a:hover {
     overflow: visible;
     /* Reach the edges of the screen, across the page's side padding. */
     margin: 0 calc(-1 * var(--space-6));
-    border-bottom: 1px solid var(--rule);
+    border-bottom: var(--rule-heavy);
     background: var(--paper);
   }
 
@@ -623,8 +782,8 @@ a:hover {
 
   .sections__toggle-label {
     font-size: var(--text-small);
-    font-weight: 500;
-    color: var(--accent);
+    font-weight: 800;
+    color: var(--blue);
   }
 
   /* A small arrowhead drawn with two borders: down when closed, up when open. */
@@ -634,8 +793,8 @@ a:hover {
     width: 0.4em;
     height: 0.4em;
     margin-left: var(--space-2);
-    border-right: 1.5px solid currentColor;
-    border-bottom: 1.5px solid currentColor;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
     transform: translateY(-0.2em) rotate(45deg);
   }
 
@@ -662,21 +821,35 @@ a:hover {
     display: block;
     max-height: 60vh;
     overflow-y: auto;
-    padding: 0 var(--space-6) var(--space-4);
+    margin: 0 var(--space-6) var(--space-4);
+    border-top: var(--rule-light);
   }
 
   .sections__link {
-    padding: var(--space-3);
+    padding: var(--space-3) var(--space-2);
   }
 
   /* Leave room for the bar when a heading is scrolled to. */
   .reading__heading {
     scroll-margin-top: 4.5rem;
   }
+
+  /* A narrower margin for the paragraph numbers. */
+  .reading {
+    --margin-numbers: 2.25rem;
+  }
 }
 
 @media (max-width: 30rem) {
   .filings__link {
     grid-template-columns: 1fr;
+  }
+
+  .frame {
+    padding: 0 var(--space-4);
+  }
+
+  .sections {
+    margin: 0 calc(-1 * var(--space-4));
   }
 }
