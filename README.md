@@ -5,6 +5,11 @@ Exchange Commission (SEC). Type a ticker such as `AAPL`, pick one of the company
 (10-K) or quarterly (10-Q) reports, and read it one section at a time: Business, Risk Factors,
 Management's Discussion and Analysis, and so on.
 
+**Live demo:** <https://footnotewebf89b77f0.z14.web.core.windows.net>. Ten Chicago-area companies
+are preloaded, for example `MCD`, `UAL` and `ABT`. The server sleeps while nobody is using it, so
+the first search can take up to a minute; the database is stopped between demos to save money, and
+the site cannot answer while it is.
+
 The longer-term goal is to answer plain-English questions about a filing and cite the exact
 passages each answer came from. The project is built in phases:
 
