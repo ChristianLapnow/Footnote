@@ -238,7 +238,7 @@ exists is kept; only the API's image and the web app's files are replaced.
 | Option | What it is for |
 | --- | --- |
 | `-Location` | Use a region other than the first one the subscription allows |
-| `-DatabaseLocation` | Put only the database elsewhere, when Azure refuses to create one in the main region |
+| `-DatabaseLocation` | Put only the database elsewhere, when Azure refuses to create one in the main region. The server's name ends with its region, so a failed attempt in one region does not block the next |
 | `-EmbeddingProvider` | `voyage` or `fake` instead of OpenAI, or `openai` again to replace the key. Left out, a later run keeps the current setting |
 
 ### Keeping the cost down
@@ -248,7 +248,7 @@ demos. The script ends by printing this command with your server's real name, an
 stopped server again after seven days:
 
 ```powershell
-az postgres flexible-server stop --resource-group footnote-rg --name footnote-db-12345678
+az postgres flexible-server stop --resource-group footnote-rg --name footnote-db-12345678-northcentralus
 ```
 
 To delete everything the script created:

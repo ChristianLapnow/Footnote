@@ -95,6 +95,15 @@ function Get-AllowedLocations {
     }
 }
 
+function Get-DatabaseServers {
+    # The Footnote database servers in the resource group, each with its name,
+    # region and state. Normally none (first run) or one.
+    $json = Invoke-Az postgres flexible-server list --resource-group $ResourceGroup --output json
+    foreach ($server in (ConvertFrom-Json ($json -join "`n"))) {
+        if ($server.name -like 'footnote-db-*') { $server }
+    }
+}
+
 function Test-ImagePublished([string] $Repository, [string] $Tag) {
     # Asks the GitHub Container Registry for the image without signing in, the
     # same way Azure will. False if it was never published or is still private.
@@ -132,7 +141,6 @@ $subscriptionId = Invoke-Az account show --query id --output tsv
 # subscription id is added to make them unique.
 $suffix = "$subscriptionId".Trim().Substring(0, 8)
 $webAccount = "footnoteweb$suffix" # storage account names: letters and digits only
-$databaseServer = "footnote-db-$suffix"
 $databaseUser = 'footnoteadmin'
 $apiName = 'footnote-api'
 $environmentName = 'footnote-env'
@@ -224,11 +232,34 @@ $webOrigin = "$(Invoke-Az storage account show --name $webAccount --resource-gro
 
 Write-Step 'PostgreSQL (the database)'
 $databaseUrl = ''
+# The server's name ends with its region. When Azure cannot create a server in
+# one region, what is left of that attempt keeps its name for a while, and a
+# name can only be used in one region. With the region in the name, a retry
+# somewhere else asks for a different name and is not held up.
+$servers = @(Get-DatabaseServers)
+# A server you stopped to save money still works; one that is being removed does not.
+$workingStates = 'Ready', 'Stopped', 'Starting', 'Stopping', 'Updating'
+$working = $servers | Where-Object { $workingStates -contains $_.state } | Select-Object -First 1
+if ($working) {
+    # A server that works is kept, wherever it is: the data is in it.
+    $databaseServer = $working.name
+    Write-Host "Using the database server that already exists: $databaseServer ($($working.location))."
+}
+else {
+    $databaseServer = "footnote-db-$suffix-$DatabaseLocation"
+}
+foreach ($server in $servers) {
+    if ($server.name -eq $databaseServer) { continue }
+    Write-Host "Left over from an earlier attempt, and not used: $($server.name) ($($server.location), $($server.state)). Azure usually removes it by itself. If it stays: az postgres flexible-server delete --resource-group $ResourceGroup --name $($server.name)"
+}
+if (-not $working -and ($servers | Where-Object { $_.name -eq $databaseServer })) {
+    throw "An earlier attempt to create the database in '$DatabaseLocation' is still listed in Azure and is not usable. Wait a few minutes for Azure to remove it, or run the script again with -DatabaseLocation set to another region."
+}
 if (-not $apiExists) {
     # The password is made up here, given to Azure, and kept only as a secret
     # of the Container App. It is never printed and never written to disk.
     $password = New-Password
-    if (Test-AzResource ('postgres', 'flexible-server', 'list') $databaseServer) {
+    if ($working) {
         # An earlier run stopped part-way. Give the server a password we know.
         Invoke-Az postgres flexible-server update --name $databaseServer --resource-group $ResourceGroup `
             --admin-password $password --output none
