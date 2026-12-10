@@ -1,0 +1,69 @@
+"""FastAPI application entry point: creates the app and attaches the routes."""
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.ai import EmbeddingNotConfigured
+from app.config import get_settings
+from app.ingest.pipeline import reset_interrupted_ingests
+from app.routes import companies, filings, health
+from app.sec.client import EdgarNotConfigured, EdgarUnavailable
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Runs once when the server starts (before `yield`) and once when it stops (after)."""
+    try:
+        reset_interrupted_ingests()
+    except SQLAlchemyError:
+        # Still start: /health will then report that the database is unreachable.
+        logger.warning("Could not reach the database at startup", exc_info=True)
+    yield
+
+
+app = FastAPI(
+    title="Footnote API",
+    description="Search SEC filings by ticker and read them section by section.",
+    lifespan=lifespan,
+)
+
+# The web app is served from a different origin than the API, so browsers
+# block its requests unless the API explicitly allows that origin (CORS).
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().cors_origin_list,
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
+
+app.include_router(health.router)
+app.include_router(companies.router)
+app.include_router(filings.router)
+
+
+# Problems with the services we depend on can surface in any endpoint, so they
+# are turned into HTTP responses here, once, instead of in every endpoint.
+
+
+@app.exception_handler(EdgarNotConfigured)
+@app.exception_handler(EmbeddingNotConfigured)
+def not_configured(request: Request, error: Exception) -> JSONResponse:
+    # 503 Service Unavailable: the server itself is not set up correctly.
+    return JSONResponse(status_code=503, content={"detail": str(error)})
+
+
+@app.exception_handler(EdgarUnavailable)
+def edgar_unavailable(request: Request, error: EdgarUnavailable) -> JSONResponse:
+    # 502 Bad Gateway: we are fine, but the server we depend on is not.
+    return JSONResponse(
+        status_code=502, content={"detail": "SEC EDGAR did not answer. Try again in a minute."}
+    )

@@ -1,0 +1,111 @@
+"""Database tables, defined as SQLAlchemy models."""
+
+from datetime import date, datetime
+from enum import StrEnum
+
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import Date, DateTime, ForeignKey, Index, Text, UniqueConstraint
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+# The size of every stored vector. It is fixed by the database column, so every
+# embedding model the app uses must be asked for vectors of this size.
+EMBEDDING_DIMENSIONS = 1024
+
+
+class Base(DeclarativeBase):
+    """Parent class for every table. Alembic reads the schema from it."""
+
+
+class Company(Base):
+    __tablename__ = "companies"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Central Index Key: the SEC's permanent number for a company. Tickers can
+    # change or be shared between share classes; the CIK never changes.
+    cik: Mapped[int] = mapped_column(unique=True)
+    name: Mapped[str] = mapped_column(Text)
+    # A company can trade under several tickers (GOOG and GOOGL), so this is a list.
+    tickers: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    # When the filing list was last fetched from the SEC. Used to decide when to refresh it.
+    filings_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class FilingStatus(StrEnum):
+    """Where a filing is on its way from 'we know it exists' to 'ready to read'."""
+
+    LISTED = "listed"  # known from the SEC's list; its text has not been downloaded
+    INGESTING = "ingesting"  # being downloaded and split up right now
+    READY = "ready"  # sections and passages are stored
+    FAILED = "failed"  # ingesting went wrong; `error` says why
+
+
+class Filing(Base):
+    __tablename__ = "filings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), index=True
+    )
+    # The SEC's unique id for a filing, e.g. 0000320193-24-000123.
+    accession_number: Mapped[str] = mapped_column(Text, unique=True)
+    form_type: Mapped[str] = mapped_column(Text)  # "10-K" or "10-Q"
+    filing_date: Mapped[date] = mapped_column(Date)
+    # The last day of the year or quarter the report covers.
+    period_end: Mapped[date | None] = mapped_column(Date)
+    source_url: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default=FilingStatus.LISTED)
+    error: Mapped[str | None] = mapped_column(Text)
+    # The filing exactly as downloaded. It is megabytes of HTML, so it is
+    # "deferred": only loaded from the database when code asks for it by name.
+    raw_html: Mapped[str | None] = mapped_column(Text, deferred=True)
+    ingested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Section(Base):
+    """One part of a filing, such as "Item 1A. Risk Factors"."""
+
+    __tablename__ = "sections"
+    __table_args__ = (
+        UniqueConstraint("filing_id", "position", name="uq_sections_filing_position"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    filing_id: Mapped[int] = mapped_column(ForeignKey("filings.id", ondelete="CASCADE"))
+    position: Mapped[int]  # 0 for the first section of the filing, 1 for the next, ...
+    item: Mapped[str] = mapped_column(Text)  # "Item 1A", or "" for the cover page
+    title: Mapped[str] = mapped_column(Text)
+
+    # A section has no text column of its own: its text is its passages, in order.
+    passages: Mapped[list["Passage"]] = relationship(
+        order_by="Passage.position", cascade="all, delete-orphan"
+    )
+
+
+class Passage(Base):
+    """A few paragraphs of a section: the unit that is embedded and, later, cited."""
+
+    __tablename__ = "passages"
+    __table_args__ = (
+        UniqueConstraint("section_id", "position", name="uq_passages_section_position"),
+        # HNSW is an index for finding the vectors nearest to a given vector
+        # without comparing against every row. "Cosine" measures the angle
+        # between two vectors, the usual way to compare text embeddings.
+        Index(
+            "ix_passages_embedding",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    section_id: Mapped[int] = mapped_column(ForeignKey("sections.id", ondelete="CASCADE"))
+    # Repeated from the section so that a search within one filing needs no join.
+    filing_id: Mapped[int] = mapped_column(ForeignKey("filings.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int]  # order within the section
+    text: Mapped[str] = mapped_column(Text)
+    # 1,024 numbers per passage. Deferred, so reading a section does not load them.
+    embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIMENSIONS), deferred=True)
+    # Which model made the vector. Vectors from different models cannot be compared.
+    embedding_model: Mapped[str] = mapped_column(Text)
