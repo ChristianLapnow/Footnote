@@ -140,6 +140,14 @@ look up each ticker and to have the company's newest 10-K and newest 10-Q proces
 at a time, and it prints a line per filing. Running it again skips whatever is already ready.
 To preload other companies instead, name them: `python -m app.seed AAPL MSFT`.
 
+After a change to how filings are split up, filings that were already processed still hold the old
+text. [reprocess.py](backend/app/reprocess.py) splits and embeds them again from the saved copy of
+each filing, without asking the SEC for anything and without using up the daily limit:
+
+```bash
+docker compose exec api python -m app.reprocess
+```
+
 The twenty filings count towards the daily cap of 25 (`MAX_INGESTS_PER_DAY`).
 
 Nineteen of the twenty are split into the items the form prescribes. McDonald's annual report
@@ -307,6 +315,7 @@ backend/
     companies.py       ticker -> company -> list of filings
     ai.py              the one interface to embedding providers
     seed.py            preloads the demo companies through the API
+    reprocess.py       splits stored filings again after the splitting code changes
     sec/               the EDGAR client and its request throttle
     ingest/            HTML -> paragraphs -> sections -> passages -> database
     routes/            one file per group of endpoints
