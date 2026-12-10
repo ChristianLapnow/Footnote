@@ -4,3 +4,48 @@ export interface Health {
   status: string
   database: string
 }
+
+/** How far a filing has come from "the SEC has it" to "we can show it". */
+export type FilingStatus = 'listed' | 'ingesting' | 'ready' | 'failed'
+
+export interface Filing {
+  id: number
+  accession_number: string
+  form_type: string // "10-K" (annual) or "10-Q" (quarterly)
+  filing_date: string // a date such as "2024-11-01"
+  period_end: string | null
+  source_url: string
+  status: FilingStatus
+}
+
+export interface Company {
+  cik: number
+  name: string
+  tickers: string[]
+  filings: Filing[]
+}
+
+export interface SectionSummary {
+  id: number
+  position: number
+  item: string // "Item 1A", or "" for a part without a number such as the cover page
+  title: string
+}
+
+/** A filing with what the reader page needs around the text. */
+export interface FilingDetail extends Filing {
+  error: string | null // why processing failed, when status is "failed"
+  company_name: string
+  company_tickers: string[]
+  sections: SectionSummary[]
+}
+
+export interface Passage {
+  id: number
+  position: number
+  text: string // a few paragraphs, one per line
+}
+
+export interface Section extends SectionSummary {
+  passages: Passage[]
+}
