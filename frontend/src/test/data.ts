@@ -1,0 +1,62 @@
+// Example API responses shared by the page tests.
+
+import type { Company, FilingDetail, Section } from '../types'
+
+export const APPLE: Company = {
+  cik: 320193,
+  name: 'Apple Inc.',
+  tickers: ['AAPL'],
+  filings: [
+    {
+      id: 8,
+      accession_number: '0000320193-25-000008',
+      form_type: '10-Q',
+      filing_date: '2025-01-31',
+      period_end: '2024-12-28',
+      source_url: 'https://www.sec.gov/Archives/edgar/data/320193/000032019325000008/q.htm',
+      status: 'listed',
+    },
+    {
+      id: 7,
+      accession_number: '0000320193-24-000123',
+      form_type: '10-K',
+      filing_date: '2024-11-01',
+      period_end: '2024-09-28',
+      source_url: 'https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/k.htm',
+      status: 'ready',
+    },
+  ],
+}
+
+export const READY_FILING: FilingDetail = {
+  ...APPLE.filings[1],
+  error: null,
+  company_name: 'Apple Inc.',
+  company_tickers: ['AAPL'],
+  sections: [
+    { id: 11, position: 0, item: '', title: 'Cover page' },
+    { id: 12, position: 1, item: 'Item 1', title: 'Business' },
+    { id: 13, position: 2, item: 'Item 1A', title: 'Risk Factors' },
+  ],
+}
+
+export const LISTED_FILING: FilingDetail = { ...READY_FILING, status: 'listed', sections: [] }
+export const INGESTING_FILING: FilingDetail = { ...LISTED_FILING, status: 'ingesting' }
+export const FAILED_FILING: FilingDetail = {
+  ...LISTED_FILING,
+  status: 'failed',
+  error: 'The filing could not be downloaded from the SEC.',
+}
+
+export const BUSINESS: Section = {
+  ...READY_FILING.sections[1],
+  passages: [
+    { id: 101, position: 0, text: 'The Company designs phones.\nIt also sells services.' },
+    { id: 102, position: 1, text: 'Products | 294,866 | 298,085' },
+  ],
+}
+
+export const RISK_FACTORS: Section = {
+  ...READY_FILING.sections[2],
+  passages: [{ id: 103, position: 0, text: 'Demand for phones may fall.' }],
+}

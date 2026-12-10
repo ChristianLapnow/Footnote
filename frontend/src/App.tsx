@@ -1,6 +1,9 @@
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { Layout } from './components/Layout'
+import { CompanyPage } from './pages/CompanyPage'
+import { FilingPage } from './pages/FilingPage'
 import { HomePage } from './pages/HomePage'
+import { NotFoundPage } from './pages/NotFoundPage'
 
 /** The route table: which page component is shown for which URL. */
 export function AppRoutes() {
@@ -8,6 +11,9 @@ export function AppRoutes() {
     <Routes>
       <Route element={<Layout />}>
         <Route path="/" element={<HomePage />} />
+        <Route path="/company/:ticker" element={<CompanyPage />} />
+        <Route path="/filings/:id" element={<FilingPage />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
   )

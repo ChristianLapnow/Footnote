@@ -70,15 +70,24 @@ ROMAN = r"(i{1,3}|iv)"
 
 # "Item 1A. Risk Factors", "ITEM 1A — RISK FACTORS", "Part I, Item 1A. Risk Factors", ...
 # Groups: (1) the part, if written; (2) the item number; (3) the rest of the line.
+# [il] also accepts "ltem" spelled with a lowercase L. It looks right on screen,
+# and one of the first real annual reports this was tried on has that typo.
 ITEM_LINE = re.compile(
-    rf"^(?:part\s+{ROMAN}{SEPARATORS})?items?\s+(\d{{1,2}}[a-c]?)\b{SEPARATORS}(.*)$",
+    rf"^(?:part\s+{ROMAN}{SEPARATORS})?[il]tems?\s+(\d{{1,2}}[a-c]?)\b{SEPARATORS}(.*)$",
     re.IGNORECASE,
 )
 # "PART II", "Part II — Other Information". Groups: (1) the part; (2) the rest of the line.
 PART_LINE = re.compile(rf"^part\s+{ROMAN}\b{SEPARATORS}(.*)$", re.IGNORECASE)
 
+# After the last item come the signatures. They are not part of that item.
+SIGNATURES_LINE = re.compile(r"^signatures?$", re.IGNORECASE)
+
 MAX_HEADING_CHARS = 200  # the longest real heading is about 120 characters
 MAX_PART_LINE_CHARS = 60
+
+# When judging which headings are real, the text after one heading counts for
+# at most this many characters (a little more than one passage).
+MAX_TEXT_COUNTED = 2_000
 
 # If one section holds nearly all the text, the headings we found were not real ones.
 LARGEST_SECTION_LIMIT = 0.9
@@ -194,17 +203,24 @@ def _choose_real_headings(
     problem, solved with dynamic programming: for each candidate, work out the
     best selection that ends with it, building on the answers for the
     candidates before it.
+
+    The text behind one candidate counts only up to MAX_TEXT_COUNTED. Some
+    reports print their longest part with no heading at all, straight after
+    the table of contents. Without the limit, the last contents entry would
+    get the credit for all of it and outweigh every real heading together.
     """
     if not candidates:
         return []
     order = {label: position for position, label in enumerate(titles)}
     next_lines = [heading.line for heading in candidates[1:]] + [len(paragraphs)]
     # A candidate's weight is the amount of text between it and the next
-    # candidate. The +1 makes a real heading with no text still worth keeping.
-    weights = [
-        1 + sum(len(text) for text in paragraphs[heading.line + 1 : next_line])
+    # candidate, up to the limit. The +1 makes a real heading with no text
+    # still worth keeping.
+    text_after = [
+        sum(len(text) for text in paragraphs[heading.line + 1 : next_line])
         for heading, next_line in zip(candidates, next_lines, strict=True)
     ]
+    weights = [1 + min(length, MAX_TEXT_COUNTED) for length in text_after]
 
     best = list(weights)  # best[i]: most text of any in-order selection ending at candidate i
     previous: list[int | None] = [None] * len(candidates)  # the candidate chosen before i
@@ -230,7 +246,11 @@ def _cut(
     titles: dict[str, str],
     structure_lines: set[int],
 ) -> list[SectionText]:
-    """Cut the paragraphs at the chosen headings. Sections with no text are left out."""
+    """Cut the paragraphs at the chosen headings. Sections with no text are left out.
+
+    The text before the first heading is the cover page. The signatures after
+    the last item, and whatever a filing prints after those, are the closing pages.
+    """
 
     def text_between(start: int, end: int) -> list[str]:
         return [paragraphs[line] for line in range(start, end) if line not in structure_lines]
@@ -239,9 +259,25 @@ def _cut(
     cover = text_between(0, headings[0].line)
     if cover:
         sections.append(SectionText(item="", title="Cover page", paragraphs=cover))
-    next_lines = [heading.line for heading in headings[1:]] + [len(paragraphs)]
+    closing_line = _first_closing_line(paragraphs, after=headings[-1].line)
+    next_lines = [heading.line for heading in headings[1:]] + [closing_line]
     for heading, next_line in zip(headings, next_lines, strict=True):
         text = text_between(heading.line + 1, next_line)
         if text:
             sections.append(SectionText(heading.label, titles[heading.label], text))
+    closing = text_between(closing_line, len(paragraphs))
+    if closing:
+        sections.append(SectionText(item="", title="Closing pages", paragraphs=closing))
     return sections
+
+
+def _first_closing_line(paragraphs: list[str], after: int) -> int:
+    """Where the signatures start, or the end of the document if there are none.
+
+    Only lines after the last heading are looked at, because a table of
+    contents has an entry called "Signatures" as well.
+    """
+    for line in range(after + 1, len(paragraphs)):
+        if SIGNATURES_LINE.match(paragraphs[line]):
+            return line
+    return len(paragraphs)

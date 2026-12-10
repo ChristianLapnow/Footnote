@@ -158,6 +158,99 @@ a:hover {
   color: var(--danger);
 }
 
+/* ---------- Pieces shared by several pages ---------- */
+
+/* The main heading of a page. */
+.title {
+  font-family: var(--font-reading);
+  font-size: clamp(1.75rem, 1.3rem + 1.8vw, var(--text-title));
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+/* The line above a title that says what it belongs to: a ticker, a company. */
+.title-context {
+  margin-bottom: var(--space-2);
+  color: var(--ink-muted);
+}
+
+/* A message about what is happening: loading, waiting, or something went wrong. */
+.notice {
+  max-width: 60ch;
+  color: var(--ink-muted);
+}
+
+.notice--error {
+  color: var(--danger);
+}
+
+.notice__lead {
+  font-family: var(--font-reading);
+  font-size: var(--text-large);
+  color: var(--ink);
+}
+
+.notice p + p,
+.notice p + .button {
+  margin-top: var(--space-3);
+}
+
+.button {
+  padding: var(--space-3) var(--space-6);
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.button:hover {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+}
+
+/* ---------- Ticker search ---------- */
+
+.ticker-search {
+  margin-top: var(--space-8);
+}
+
+.ticker-search__label {
+  display: block;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-small);
+  font-weight: 500;
+}
+
+.ticker-search__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ticker-search__input {
+  width: 11rem;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--ink-muted);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-reading);
+  letter-spacing: 0.04em;
+  text-transform: uppercase; /* tickers are written in capitals */
+}
+
+.ticker-search__problem {
+  margin-top: var(--space-2);
+  font-size: var(--text-small);
+  color: var(--danger);
+}
+
 /* ---------- Home ---------- */
 
 .home {
@@ -179,4 +272,221 @@ a:hover {
   max-width: 60ch;
   font-size: var(--text-reading);
   color: var(--ink-muted);
+}
+
+.home__examples {
+  margin-top: var(--space-4);
+  font-size: var(--text-small);
+  color: var(--ink-muted);
+}
+
+/* ---------- Company: the list of filings ---------- */
+
+.company__empty {
+  margin-top: var(--space-8);
+}
+
+/* Set like a ledger: a heavy rule on top, a hairline under every row. */
+.filings {
+  margin: var(--space-8) 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 2px solid var(--ink);
+}
+
+.filings__item {
+  border-bottom: 1px solid var(--rule);
+}
+
+/* The whole row is the link, so it is an easy target to click or tap. */
+.filings__link {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1.4fr) minmax(0, 1fr) 9rem;
+  gap: var(--space-1) var(--space-6);
+  align-items: baseline;
+  padding: var(--space-4) var(--space-2);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.filings__link:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.filings__form {
+  font-weight: 500;
+  color: var(--accent);
+}
+
+.filings__link:hover .filings__form {
+  text-decoration: underline;
+}
+
+.filings__filed {
+  color: var(--ink-muted);
+}
+
+.filings__status {
+  font-size: var(--text-small);
+  color: var(--ink-muted);
+  text-align: right;
+}
+
+.company__note {
+  margin-top: var(--space-4);
+  max-width: 60ch;
+  font-size: var(--text-small);
+  color: var(--ink-muted);
+}
+
+/* ---------- Filing: details, section list, text ---------- */
+
+.filing__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-6);
+  margin-top: var(--space-3);
+  color: var(--ink-muted);
+}
+
+.filing__body {
+  margin-top: var(--space-8);
+  padding-top: var(--space-8);
+  border-top: 2px solid var(--ink);
+}
+
+.reader {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: var(--space-12);
+}
+
+/* The section list stays in view while the text beside it scrolls. */
+.sections {
+  position: sticky;
+  top: var(--space-4);
+  align-self: start;
+  max-height: calc(100vh - var(--space-8));
+  overflow-y: auto;
+}
+
+.sections__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sections__link {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border-left: 2px solid var(--rule);
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.sections__link:hover {
+  border-left-color: var(--ink-muted);
+  color: var(--ink);
+}
+
+/* The open section. The same attribute tells screen readers which one it is. */
+.sections__link[aria-current] {
+  border-left-color: var(--accent);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.sections__item {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.reading {
+  min-width: 0;
+  max-width: var(--measure);
+}
+
+.reading__heading {
+  font-family: var(--font-reading);
+  font-size: clamp(1.375rem, 1.1rem + 1.2vw, 1.75rem);
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  scroll-margin-top: var(--space-6);
+}
+
+/* The heading takes focus only from code, when a section is chosen. */
+.reading__heading:focus {
+  outline: none;
+}
+
+.reading__text {
+  margin-top: var(--space-6);
+}
+
+.reading__para {
+  margin-top: var(--space-4);
+  font-family: var(--font-reading);
+  font-size: var(--text-reading);
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+
+/* A row of a table from the filing: compact, figures aligned, ruled like a ledger. */
+.reading__row {
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+}
+
+.reading__para + .reading__row {
+  margin-top: var(--space-4);
+}
+
+/* ---------- Page not found ---------- */
+
+.not-found {
+  padding-top: var(--space-12);
+}
+
+.not-found p {
+  margin-top: var(--space-4);
+}
+
+/* ---------- Narrow screens ---------- */
+
+@media (max-width: 52rem) {
+  .filings__link {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .filings__status {
+    text-align: left;
+  }
+
+  /* The section list moves above the text and scrolls inside its own box. */
+  .reader {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+  }
+
+  .sections {
+    position: static;
+    max-height: 14rem;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    background: var(--surface);
+  }
+}
+
+@media (max-width: 30rem) {
+  .filings__link {
+    grid-template-columns: 1fr;
+  }
 }

@@ -1,7 +1,7 @@
 // Every call to the backend goes through this file, so the rest of the app
 // never builds URLs or parses responses itself.
 
-import type { Health } from './types'
+import type { Company, Filing, FilingDetail, Health, Section } from './types'
 
 // Set at build time. Vite only exposes variables whose names start with VITE_.
 const API_URL: string = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
@@ -31,6 +31,34 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T
 }
 
+/** The sentence to show when a request fails. */
+export function errorMessage(error: unknown): string {
+  // The API answered with an error: it wrote the explanation itself.
+  if (error instanceof ApiError) return error.message
+  // Anything else means no answer arrived at all.
+  return 'Can’t reach the server. Check your connection and try again.'
+}
+
 export function getHealth(): Promise<Health> {
   return request<Health>('/health')
+}
+
+/** Look up a company by ticker, with its recent annual and quarterly reports. */
+export function getCompany(ticker: string): Promise<Company> {
+  return request<Company>(`/companies/${encodeURIComponent(ticker)}`)
+}
+
+/** A filing's details, its status, and (once it is ready) the list of its sections. */
+export function getFiling(filingId: number): Promise<FilingDetail> {
+  return request<FilingDetail>(`/filings/${filingId}`)
+}
+
+/** Ask the API to fetch and process a filing. It answers at once and works in the background. */
+export function startIngest(filingId: number): Promise<Filing> {
+  return request<Filing>(`/filings/${filingId}/ingest`, { method: 'POST' })
+}
+
+/** The text of one section of a filing. */
+export function getSection(filingId: number, sectionId: number): Promise<Section> {
+  return request<Section>(`/filings/${filingId}/sections/${sectionId}`)
 }

@@ -1,8 +1,9 @@
 """Application settings, read from environment variables.
 
 Every setting has a default that works with `docker compose up`, so the app
-starts without any configuration. Real values (API keys, the production
-database) come from environment variables and are never written in code.
+starts without any configuration. Two things have no usable default, because
+they are yours alone: the contact email for the SEC and the embedding API key.
+Real values come from environment variables and are never written in code.
 """
 
 from functools import lru_cache
@@ -26,13 +27,16 @@ class Settings(BaseSettings):
     # The SEC allows 10 requests per second; we stay well under that.
     sec_requests_per_second: float = 5.0
 
-    # Which service turns text into vectors: "voyage", "openai" or "fake".
+    # Which service turns text into vectors: "openai", "voyage" or "fake".
     # "fake" needs no key and makes meaningless vectors, which is enough for
-    # tests and for trying the app locally.
-    embedding_provider: str = "fake"
+    # tests and for trying the app without an account anywhere.
+    embedding_provider: str = "openai"
     embedding_model: str = ""  # empty means the provider's default model
-    # SecretStr hides the value if the settings are ever printed or logged.
-    embedding_api_key: SecretStr = SecretStr("")
+    # One key per provider, under the name that provider's own tools use.
+    # Only the key of the chosen provider is needed. SecretStr hides the value
+    # if the settings are ever printed or logged.
+    openai_api_key: SecretStr = SecretStr("")
+    voyage_api_key: SecretStr = SecretStr("")
     embedding_batch_size: int = 64  # how many passages to send per request
 
     # A public site can be asked to ingest filings all day, and each one costs

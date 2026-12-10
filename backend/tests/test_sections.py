@@ -69,6 +69,7 @@ def test_table_of_contents_entries_stay_on_the_cover_page() -> None:
         "Item 1A Risk Factors",
         "Item 1A.",
         "Part I, Item 1A. Risk Factors",
+        "ltem 1A. Risk Factors",  # a lowercase L for the capital I: seen in a real annual report
     ],
 )
 def test_headings_are_recognised_however_they_are_punctuated(heading: str) -> None:
@@ -213,6 +214,86 @@ def test_a_10q_heading_title_decides_the_part_when_the_part_line_is_missing() ->
         "Part II, Item 1A",
         "Part II, Item 2",
     ]
+
+
+def test_statements_printed_without_a_heading_start_at_their_contents_entry() -> None:
+    # Some quarterly reports list "Item 1. Financial Statements" in the table
+    # of contents and then print the statements with no heading at all. The
+    # statements are the longest part of the report, and they directly follow
+    # the last contents entry ("Item 6. Exhibits"), which must not claim them.
+    statements = [f"Line {number} of the statements and the notes to them." for number in range(80)]
+    discussion = [f"Paragraph {number} of the discussion of the quarter." for number in range(50)]
+    paragraphs = [
+        "Example Corp",
+        "Part I - Financial Information",
+        "Item 1. Financial Statements",
+        f"Item 2. {MDA} 27",
+        "Part II - Other Information 34",
+        "Item 1. Legal Proceedings 34",
+        "Item 6. Exhibits 36",
+        *statements,
+        f"Item 2. {MDA}",
+        *discussion,
+        "PART II. OTHER INFORMATION",
+        "Item 1. Legal Proceedings",
+        "The company is involved in various claims.",
+        "Item 6. Exhibits",
+        "31.1 Certification of the chief executive officer.",
+    ]
+
+    sections = split_into_sections(paragraphs, "10-Q")
+
+    assert labels(sections) == [
+        "",
+        "Part I, Item 1",
+        "Part I, Item 2",
+        "Part II, Item 1",
+        "Part II, Item 6",
+    ]
+    assert sections[1].paragraphs[-80:] == statements
+    assert sections[2].paragraphs == discussion
+
+
+def test_the_signatures_are_not_part_of_the_last_item() -> None:
+    paragraphs = [
+        "Item 15. Exhibits and Financial Statement Schedules",
+        "The exhibits are listed below.",
+        "Item 16. Form 10-K Summary",
+        "None.",
+        "SIGNATURES",
+        "Pursuant to the requirements of the Securities Exchange Act of 1934.",
+        "/s/ A. Person, Chief Executive Officer",
+        # A few companies print their financial statements after the signatures.
+        "CONSOLIDATED BALANCE SHEETS",
+    ]
+
+    sections = split_into_sections(paragraphs, "10-K")
+
+    assert [(section.item, section.title) for section in sections] == [
+        ("Item 15", "Exhibits and Financial Statement Schedules"),
+        ("Item 16", "Form 10-K Summary"),
+        ("", "Closing pages"),
+    ]
+    assert sections[1].paragraphs == ["None."]
+    assert sections[2].paragraphs == paragraphs[4:]
+
+
+def test_the_word_signatures_before_the_last_item_does_not_start_the_closing_pages() -> None:
+    paragraphs = [
+        "Example Corp",
+        "Item 1. | Business | 1",
+        "Item 1A. | Risk Factors | 5",
+        "Signatures",  # an entry in the table of contents
+        "Item 1. Business",
+        "We make widgets and sell them in forty countries.",
+        "Item 1A. Risk Factors",
+        "Widgets may go out of fashion, which would reduce our sales.",
+    ]
+
+    sections = split_into_sections(paragraphs, "10-K")
+
+    assert labels(sections) == ["", "Item 1", "Item 1A"]
+    assert "Signatures" in sections[0].paragraphs
 
 
 def test_item_numbers_the_form_does_not_have_are_ignored() -> None:
