@@ -30,7 +30,7 @@ flowchart LR
     end
 
     sec["SEC EDGAR<br/>sec.gov"]
-    embed["Embedding provider<br/>Voyage, OpenAI or a built-in fake"]
+    embed["Embedding provider<br/>OpenAI, Voyage or a built-in fake"]
 
     reader -->|loads the page| web
     reader -->|JSON over HTTP| api
@@ -69,7 +69,9 @@ reason and a button to try again.
 
 ## Run it on your machine
 
-You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) and nothing else.
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) and an
+[OpenAI API key](https://platform.openai.com/api-keys). To try the app without a key, see
+[Embeddings](#embeddings) below.
 
 1. Copy the settings template to a file named `.env`:
 
@@ -77,9 +79,13 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) and n
    Copy-Item env.example .env
    ```
 
-2. Open `.env` and set `SEC_CONTACT_EMAIL` to your own email address. The SEC requires every
-   automated visitor to identify itself this way, and the app refuses to call the SEC without it.
-   `.env` is ignored by git, so it never leaves your machine.
+2. Open `.env` and set two values:
+
+   - `SEC_CONTACT_EMAIL`: your own email address. The SEC requires every automated visitor to
+     identify itself this way, and the app refuses to call the SEC without it.
+   - `OPENAI_API_KEY`: your OpenAI key, used to embed the passages of each filing.
+
+   `.env` is ignored by git, so neither value is ever committed.
 
 3. Start everything:
 
@@ -100,16 +106,36 @@ Database migrations run each time the `api` container starts. After adding a mig
 
 ### Embeddings
 
-Out of the box `EMBEDDING_PROVIDER=fake`, which needs no account and costs nothing. Its vectors
-carry no meaning, which is fine for phase 1 because nothing searches them yet. To store real
-embeddings, set these in `.env` and restart the API:
+Passages are embedded by OpenAI unless `EMBEDDING_PROVIDER` in `.env` says otherwise:
 
-```
-EMBEDDING_PROVIDER=voyage        # or openai
-EMBEDDING_API_KEY=your-key-here
-```
+| `EMBEDDING_PROVIDER` | Key it needs | Notes |
+| --- | --- | --- |
+| `openai` (the default) | `OPENAI_API_KEY` | Uses `text-embedding-3-small` |
+| `voyage` | `VOYAGE_API_KEY` | Uses `voyage-4-lite` |
+| `fake` | none | No account and no cost. Its vectors carry no meaning, which is enough to try phase 1, because nothing searches them yet |
+
+If the chosen provider's key is missing, opening a filing fails with a message that names the
+variable to set. After changing `.env`, run `docker compose up -d` so the API picks the change
+up. Passages that are already stored keep the vectors they were given.
 
 Every setting is described in [env.example](env.example).
+
+### Demo data
+
+To have filings ready to read without waiting, preload ten well-known companies from the
+Chicago area (McDonald's, United Airlines, Abbott, AbbVie, Mondelez, Motorola Solutions, CME
+Group, ADM, Ulta Beauty and Hyatt):
+
+```powershell
+docker compose exec api python -m app.seed
+```
+
+[seed.py](backend/app/seed.py) is a scripted visitor. It calls the same API as the web app to
+look up each ticker and to have the company's newest 10-K and newest 10-Q processed, one filing
+at a time, and it prints a line per filing. Running it again skips whatever is already ready.
+To preload other companies instead, name them: `python -m app.seed AAPL MSFT`.
+
+The twenty filings count towards the daily cap of 25 (`MAX_INGESTS_PER_DAY`).
 
 ## Tests and checks
 
@@ -173,8 +199,20 @@ its own, which usually do not overlap. A storage account works in every region.
    powershell -ExecutionPolicy Bypass -File .\scripts\deploy-azure.ps1 -SecContactEmail you@example.com
    ```
 
-   It prints the address of the web app and of the API when it finishes. The first run takes
-   around ten minutes, most of it Azure creating the database server.
+   A first deployment asks for your OpenAI API key (your typing is hidden) and stores it as a
+   secret of the Container App. The script prints the address of the web app and of the API when
+   it finishes. The first run takes around ten minutes, most of it Azure creating the database
+   server.
+
+5. Preload the [demo data](#demo-data), so that visitors find filings ready to read. The script
+   ends by printing this command with the API's real address:
+
+   ```powershell
+   docker compose exec api python -m app.seed --api-url https://footnote-api.example.azurecontainerapps.io
+   ```
+
+   It runs on your machine and talks to the live API, so it needs no database password. It uses
+   20 of the 25 filings the live site processes in a day.
 
 To deploy a newer version, merge it to `main`, wait for CI and run the same command. What already
 exists is kept; only the API's image and the web app's files are replaced.
@@ -188,8 +226,9 @@ exists is kept; only the API's image and the web app's files are replaced.
    its address.
 5. Creates the PostgreSQL server with a random password, allows the pgvector extension on it and
    creates the `footnote` database.
-6. Creates the Container App from the image, with at most one replica. The database address is
-   stored as a secret, and only the web app's address is allowed to call the API from a browser.
+6. Creates the Container App from the image, with at most one replica. The database address and
+   the embedding key are stored as secrets, and only the web app's address is allowed to call
+   the API from a browser.
 7. Waits for `GET /health` to answer. The container applies the database migrations as it starts.
 8. Builds the web app with the API's address and uploads it to the storage account.
 
@@ -197,7 +236,7 @@ exists is kept; only the API's image and the web app's files are replaced.
 | --- | --- |
 | `-Location` | Use a region other than the first one the subscription allows |
 | `-DatabaseLocation` | Put only the database elsewhere, when Azure refuses to create one in the main region |
-| `-EmbeddingProvider voyage` | Store real embeddings. The script asks for the API key and keeps it as a secret |
+| `-EmbeddingProvider` | `voyage` or `fake` instead of OpenAI, or `openai` again to replace the key. Left out, a later run keeps the current setting |
 
 ### Keeping the cost down
 
@@ -259,6 +298,7 @@ backend/
     models.py          the four database tables
     companies.py       ticker -> company -> list of filings
     ai.py              the one interface to embedding providers
+    seed.py            preloads the demo companies through the API
     sec/               the EDGAR client and its request throttle
     ingest/            HTML -> paragraphs -> sections -> passages -> database
     routes/            one file per group of endpoints
@@ -291,9 +331,15 @@ env.example            every setting, explained
   model that produced each vector is stored beside it, because vectors from different models
   cannot be compared.
 - **Providers sit behind one small interface.** The rest of the code only knows
-  `Embedder.embed(texts)`. Keys come from environment variables and are never in the code.
+  `Embedder.embed(texts)`. Each provider's key comes from its own environment variable
+  (`OPENAI_API_KEY`, `VOYAGE_API_KEY`), is never in the code, and is only ever sent to that
+  provider.
 - **A daily cap on new filings** (`MAX_INGESTS_PER_DAY`) keeps a public deployment from being
   used to hammer the SEC or run up an embedding bill.
+- **Demo data goes in through the API, not into the database.** The seed script is an ordinary
+  client, so seeded filings are processed exactly like a visitor's. The live database could not
+  be reached from a laptop anyway: it accepts connections only from inside Azure, and its
+  password exists only as an Azure secret.
 - **Tests use the real database.** pgvector columns and PostgreSQL-specific upserts are part of
   what is being tested, so the tests run against PostgreSQL rather than a stand-in.
 
