@@ -70,7 +70,7 @@ def test_ticker_matches_whatever_its_case_or_share_class_separator(
     response = client.get("/companies/brk.b")
 
     assert response.status_code == 200
-    assert response.json()["name"] == "BERKSHIRE HATHAWAY INC"
+    assert response.json()["name"] == "Berkshire Hathaway Inc"
 
 
 def test_a_malformed_ticker_is_rejected_without_calling_the_sec(
@@ -203,7 +203,7 @@ def test_ready_companies_lists_only_companies_with_a_filing_ready_to_read(
     assert response.status_code == 200
     assert response.json() == [
         {"ticker": "AAPL", "name": "Apple Inc."},
-        {"ticker": "MCD", "name": "MCDONALDS CORP"},
+        {"ticker": "MCD", "name": "McDonalds Corp"},
     ]
 
 

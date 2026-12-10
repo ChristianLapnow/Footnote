@@ -4,7 +4,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path
 
-from app.companies import find_company, normalize_ticker, ready_companies, recent_filings
+from app.companies import (
+    find_company,
+    normalize_ticker,
+    readable_name,
+    ready_companies,
+    recent_filings,
+)
 from app.db import DbSession
 from app.deps import Edgar
 from app.schemas import CompanyOut, FilingOut, ReadyCompanyOut
@@ -20,7 +26,7 @@ Ticker = Annotated[str, Path(pattern=r"^[A-Za-z0-9.\-]{1,10}$")]
 def list_ready_companies(db: DbSession) -> list[ReadyCompanyOut]:
     """Companies with a filing that is ready to read, for the home page to suggest."""
     return [
-        ReadyCompanyOut(ticker=company.tickers[0], name=company.name)
+        ReadyCompanyOut(ticker=company.tickers[0], name=readable_name(company.name))
         for company in ready_companies(db)
         if company.tickers
     ]
@@ -34,7 +40,7 @@ def get_company(ticker: Ticker, db: DbSession, edgar: Edgar) -> CompanyOut:
         raise HTTPException(404, f"No company found for ticker {normalize_ticker(ticker)}.")
     return CompanyOut(
         cik=company.cik,
-        name=company.name,
+        name=readable_name(company.name),
         tickers=company.tickers,
         filings=[FilingOut.model_validate(filing) for filing in recent_filings(db, company)],
     )
