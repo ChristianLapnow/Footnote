@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { isFigure, toBlocks } from './tables'
+import { columnHeadingRows, isFigure, toBlocks } from './tables'
 
 /** Number the lines the way the reader does, so each has a key. */
 function lines(...texts: string[]) {
@@ -72,4 +72,25 @@ test('isFigure tells amounts, years and dashes from words', () => {
   for (const words of ['Net sales', 'Q3 2026', 'Filed herewith', '10.1 Agreement', '']) {
     expect(isFigure(words), words).toBe(false)
   }
+})
+
+test('rows above the first row of figures are column headings', () => {
+  const rows = [
+    ['Three Months Ended', 'Nine Months Ended'],
+    ['September 30', 'September 30'],
+    ['2026', '2025', '2026', '2025'],
+    ['Net sales', '$13,013', '$11,369', '$36,770', '$32,869'],
+    ['Diluted', 'Not meaningful'],
+  ].map((cells, index) => ({ key: `k${index}`, cells }))
+
+  expect(columnHeadingRows(rows)).toBe(3)
+})
+
+test('a table of words has no column headings to place', () => {
+  const rows = [
+    ['Exhibit', 'Description', 'Filed'],
+    ['10.1', 'Credit agreement', 'Herewith'],
+  ].map((cells, index) => ({ key: `k${index}`, cells }))
+
+  expect(columnHeadingRows(rows)).toBe(0)
 })

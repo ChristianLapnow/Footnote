@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { errorMessage, getSection } from '../api'
 import { sectionHeading } from '../format'
-import { isFigure, toBlocks, type Row } from '../tables'
+import { columnHeadingRows, isFigure, toBlocks, type Row } from '../tables'
 import type { FilingDetail, Section, SectionSummary } from '../types'
 
 /**
@@ -126,17 +126,43 @@ function SectionText({ filingId, sectionId }: { filingId: number; sectionId: num
 /** A table from the filing: labels on the left, figures lined up on the right. */
 function FilingTable({ rows }: { rows: Row[] }) {
   const columns = Math.max(...rows.map((row) => row.cells.length))
+  const headingRows = columnHeadingRows(rows)
   return (
     // A wide table scrolls sideways inside this box, so the page itself never does.
     <div className="reading__table-box">
       <table className="reading__table">
         <tbody>
-          {rows.map((row) => (
-            <tr key={row.key}>{tableCells(row.cells, columns)}</tr>
+          {rows.map((row, index) => (
+            <tr key={row.key}>
+              {index < headingRows && row.cells.length > 1
+                ? columnHeadings(row.cells, columns)
+                : tableCells(row.cells, columns)}
+            </tr>
           ))}
         </tbody>
       </table>
     </div>
+  )
+}
+
+/** A row of column headings: it stands over the figure columns, not over the labels. */
+function columnHeadings(cells: string[], columns: number) {
+  // The first column holds the labels; the rest hold figures. When the
+  // headings divide those evenly, each spans its share: "Three Months Ended"
+  // over two years. Otherwise they take the right-most columns.
+  const figureColumns = columns - 1
+  const span = figureColumns % cells.length === 0 ? figureColumns / cells.length : 1
+  const empty = columns - cells.length * span
+  return (
+    <>
+      {empty > 0 && <td colSpan={empty} />}
+      {cells.map((cell, index) => (
+        // oxlint-disable-next-line react/no-array-index-key
+        <th key={index} className="reading__column" scope="col" colSpan={span}>
+          {cell}
+        </th>
+      ))}
+    </>
   )
 }
 

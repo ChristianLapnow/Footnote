@@ -482,6 +482,18 @@ a:hover {
   white-space: nowrap;
 }
 
+/* A column heading: over one column it lines up with the figures below. */
+.reading__table .reading__column {
+  color: var(--ink-muted);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Over several columns, such as "Three Months Ended" above two years. */
+.reading__table .reading__column:not([colspan='1']) {
+  text-align: center;
+}
+
 /* A heading inside a table, such as "Current assets:". */
 .reading__table .reading__group {
   padding-top: var(--space-4);

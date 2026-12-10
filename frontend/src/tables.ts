@@ -78,3 +78,14 @@ function innerLinesAt(lines: Line[], index: number): number {
   const after = lines[index + count]
   return count > 0 && after !== undefined && isRow(after) ? count : 0
 }
+
+/**
+ * How many rows at the top of a table are column headings.
+ *
+ * The first row with a label and a figure ("Net sales | $13,013") is where the
+ * data starts; everything above it names the columns. A table with no such
+ * row is a table of words, and has no figure columns to put headings over.
+ */
+export function columnHeadingRows(rows: Row[]): number {
+  return Math.max(0, rows.findIndex((row) => !isFigure(row.cells[0]) && row.cells.some(isFigure)))
+}

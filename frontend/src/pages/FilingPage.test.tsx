@@ -46,6 +46,12 @@ test('a ready filing opens on its first numbered section', async () => {
   expect(await screen.findByRole('heading', { name: 'Item 1. Business' })).toBeInTheDocument()
   expect(screen.getByText('The Company designs phones.')).toBeInTheDocument()
   expect(screen.getByText('It also sells services.')).toBeInTheDocument()
+  // Column headings stand over the figures, not over the labels.
+  const headings = screen.getByRole('row', { name: 'Fiscal 2024 Fiscal 2023' })
+  expect(within(headings).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
+    'Fiscal 2024',
+    'Fiscal 2023',
+  ])
   // A row of a table from the filing is shown as a row of a real table.
   const row = screen.getByRole('row', { name: 'Products 294,866 298,085' })
   expect(within(row).getByRole('rowheader', { name: 'Products' })).toBeInTheDocument()
