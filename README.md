@@ -350,10 +350,58 @@ env.example            every setting, explained
   year, so fewer reports are shown.
 - Some filings, mostly from large banks, point to a separate annual report instead of following
   the standard item layout. These are shown as a single "Full document" section.
-- Tables are flattened into rows of text (`Net sales | $1,100 | $1,000`); columns are not lined
-  up.
+- Financial tables are flattened to text. The next section says what that limits.
 - A paragraph that a page break splits in two in the original stays split.
 - Ingest runs inside the API process. If the server restarts mid-ingest, the filing is marked
   `failed` and can be retried.
+
+### Financial tables are flattened to text
+
+Phase 1 does not store a table as a table. Each row becomes one line of text, and the lines are
+then treated like any other paragraphs: packed into passages of about 1,500 characters and
+embedded. A table like this one in a filing:
+
+| | 2024 | 2023 |
+| --- | --- | --- |
+| Revenue | $1,100 | $1,000 |
+| Cost of sales | (700) | (650) |
+| Gain on sale of a business | | $40 |
+| Net income | $120 | $95 |
+
+is stored as these five lines:
+
+```
+2024 2023
+Revenue | $1,100 | $1,000
+Cost of sales | (700) | (650)
+Gain on sale of a business $40
+Net income | $120 | $95
+```
+
+Cells are joined with ` | ` when a row has three or more of them, and empty cells are dropped.
+Every number in the filing stays readable and can be found as text. What is lost:
+
+- **Which column a number belongs to.** The line for the gain no longer says that the $40 is
+  from 2023. Any row with a blank cell has this problem, and so do headings that span several
+  columns, such as "Three months ended" above two years.
+- **The link between a number and its heading.** A long table, such as a balance sheet, fills
+  several passages. Only the first has the row with the years and the note "in millions", so a
+  later passage holds numbers without saying what they measure.
+- **The layout.** The reader page shows rows of text rather than a grid. Columns are not lined
+  up, and the indentation that showed which lines add up to a subtotal is gone.
+- **Numbers as data.** They are stored as text, so nothing can be added up, compared across
+  years or charted. The machine-readable labels (XBRL) that filings attach to each number are
+  discarded with the rest of the markup.
+- **Search by meaning.** The embedding of a row of numbers captures little of what the row is
+  about, so table passages are harder to find than prose.
+
+For phase 2 this means questions answered by prose ("what are the main risks?") should work
+better than questions answered by one cell of a table ("what was net income in 2023?"). A figure
+quoted from a table needs checking against the cited passage, and an answer may have to say
+that the passages do not settle which year a number belongs to.
+
+Fixing it means storing each table with its rows, columns and headings intact, or taking the
+figures from the SEC's structured XBRL data instead of from the page. Neither is part of
+phase 1.
 
 Filings come straight from SEC EDGAR. Nothing in this app is investment advice.
