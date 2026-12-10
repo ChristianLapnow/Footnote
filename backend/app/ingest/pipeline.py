@@ -93,6 +93,32 @@ def ingest_filing(
         db.commit()
 
 
+def reprocess_filing(db: Session, embedder: Embedder, filing: Filing, batch_size: int) -> None:
+    """Split and embed a ready filing again, from the copy of its HTML saved the first time.
+
+    For use after the code that splits filings has changed. If anything goes
+    wrong the error is raised and the filing keeps the text it had.
+    """
+    first_ingested = filing.ingested_at
+    try:
+        sections = split_into_sections(html_to_paragraphs(filing.raw_html or ""), filing.form_type)
+        if not sections:
+            raise IngestError("The filing has no readable text.")
+        _embed_and_store(db, filing, sections, embedder, batch_size)
+        # The daily limit counts filings by when they were ingested. This is
+        # not a new filing, so it keeps its original time.
+        filing.ingested_at = first_ingested
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+
+def explain(error: Exception) -> str:
+    """A short explanation for the reader. Details stay in the server log."""
+    return _reason(error)
+
+
 def reset_interrupted_ingests() -> None:
     """Called when the app starts: nothing can still be ingesting from before a restart."""
     with SessionLocal() as db:

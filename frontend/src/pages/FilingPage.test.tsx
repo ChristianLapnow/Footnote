@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { expect, test } from 'vitest'
@@ -46,7 +46,19 @@ test('a ready filing opens on its first numbered section', async () => {
   expect(await screen.findByRole('heading', { name: 'Item 1. Business' })).toBeInTheDocument()
   expect(screen.getByText('The Company designs phones.')).toBeInTheDocument()
   expect(screen.getByText('It also sells services.')).toBeInTheDocument()
-  expect(screen.getByText('Products | 294,866 | 298,085')).toBeInTheDocument()
+  // Column headings stand over the figures, not over the labels.
+  const headings = screen.getByRole('row', { name: 'Fiscal 2024 Fiscal 2023' })
+  expect(within(headings).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
+    'Fiscal 2024',
+    'Fiscal 2023',
+  ])
+  // A row of a table from the filing is shown as a row of a real table.
+  const row = screen.getByRole('row', { name: 'Products 294,866 298,085' })
+  expect(within(row).getByRole('rowheader', { name: 'Products' })).toBeInTheDocument()
+  expect(within(row).getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
+    '294,866',
+    '298,085',
+  ])
 })
 
 test('choosing another section shows its text and marks it as current', async () => {
@@ -67,6 +79,44 @@ test('choosing another section shows its text and marks it as current', async ()
   expect(screen.getByRole('link', { name: 'Item 1 Business' })).not.toHaveAttribute('aria-current')
   // Focus moves to the new heading, which also scrolls the page up to it.
   expect(screen.getByRole('heading', { name: 'Item 1A. Risk Factors' })).toHaveFocus()
+})
+
+test('the section list opens from a button and closes when a section is chosen', async () => {
+  // On a narrow screen the list is folded away behind this button.
+  mockApi({
+    'GET /filings/7': READY_FILING,
+    'GET /filings/7/sections/12': BUSINESS,
+    'GET /filings/7/sections/13': RISK_FACTORS,
+  })
+  renderFilingPage()
+
+  const toggle = await screen.findByRole('button', { name: 'Sections Item 1. Business' })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+  await userEvent.click(toggle)
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+
+  await userEvent.click(screen.getByRole('link', { name: 'Item 1A Risk Factors' }))
+  const closed = await screen.findByRole('button', { name: 'Sections Item 1A. Risk Factors' })
+  expect(closed).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('the end of a section links to the sections before and after it', async () => {
+  mockApi({
+    'GET /filings/7': READY_FILING,
+    'GET /filings/7/sections/12': BUSINESS,
+    'GET /filings/7/sections/13': RISK_FACTORS,
+  })
+  renderFilingPage()
+
+  expect(await screen.findByRole('link', { name: 'Previous: Cover page' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('link', { name: 'Next: Item 1A. Risk Factors' }))
+
+  expect(await screen.findByText('Demand for phones may fall.')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Item 1A. Risk Factors' })).toHaveFocus()
+  expect(screen.getByRole('link', { name: 'Previous: Item 1. Business' })).toBeInTheDocument()
+  // The last section has nothing after it.
+  expect(screen.queryByRole('link', { name: /^Next:/ })).not.toBeInTheDocument()
 })
 
 test('the section in the address is the one shown', async () => {

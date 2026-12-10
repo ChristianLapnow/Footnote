@@ -108,6 +108,25 @@ def test_a_two_cell_row_reads_as_one_phrase() -> None:
     assert html_to_paragraphs(html) == ["Item 1A. Risk Factors", "• supply shortages"]
 
 
+def test_a_two_cell_row_of_a_table_of_figures_keeps_its_cells_apart() -> None:
+    # In a table that has wider rows, a two-cell row is data too: column
+    # headings that each span several columns, or a total without a label.
+    html = page(
+        "<table>"
+        "<tr><td></td><td colspan='2'>Three Months Ended</td>"
+        "<td colspan='2'>Nine Months Ended</td></tr>"
+        "<tr><td>Net sales</td><td>$</td><td>13,013</td><td>$</td><td>36,770</td></tr>"
+        "<tr><td></td><td>$</td><td>108,247</td><td>$</td><td>86,713</td></tr>"
+        "</table>"
+    )
+
+    assert html_to_paragraphs(html) == [
+        "Three Months Ended | Nine Months Ended",
+        "Net sales | $13,013 | $36,770",
+        "$108,247 | $86,713",
+    ]
+
+
 def test_a_table_inside_a_table_cell_is_not_repeated() -> None:
     html = page(
         "<table><tr><td>Outer</td><td><table><tr><td>Inner</td></tr></table></td></tr></table>"

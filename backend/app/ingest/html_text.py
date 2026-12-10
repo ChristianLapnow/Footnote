@@ -86,21 +86,34 @@ def _text_pieces(node: Tag) -> Iterator[str]:
 
 def _table_lines(table: Tag) -> Iterator[str]:
     """Yield each row of a table as one line of text."""
-    for row in table.find_all("tr"):
-        # find_all also returns the rows of tables nested inside this one.
-        # Those are handled when their own cell is read, so skip them here.
-        if row.find_parent("table") is not table or _is_hidden(row):
-            continue
-        cells: list[str] = []
-        for cell in row.find_all(["td", "th"], recursive=False):
-            text = "" if _is_hidden(cell) else _clean("".join(_text_pieces(cell)))
-            if not text:
-                continue
-            if cells and (cells[-1] in ATTACH_TO_NEXT_CELL or text in ATTACH_TO_PREVIOUS_CELL):
-                cells[-1] += text  # "$" + "500" -> "$500", "(1,234" + ")" -> "(1,234)"
-            else:
-                cells.append(text)
-        # Three or more cells is a real data row. Two cells is usually layout
-        # (a heading number beside its title, or a bullet beside its text).
-        yield (" | " if len(cells) > 2 else " ").join(cells)
+    rows = [_row_cells(row) for row in table.find_all("tr") if _is_own_visible_row(row, table)]
+    # A row of three or more cells is data. A table made only of narrower rows
+    # is usually layout (a heading number beside its title, or a bullet beside
+    # its text) and reads as plain lines. In a table that does have data rows,
+    # a two-cell row is data as well: column headings that each span several
+    # columns, or a total printed without a label.
+    has_data = any(len(cells) > 2 for cells in rows)
+    for cells in rows:
+        is_data = len(cells) > 2 or (has_data and len(cells) == 2)
+        yield (" | " if is_data else " ").join(cells)
         yield "\n"
+
+
+def _is_own_visible_row(row: Tag, table: Tag) -> bool:
+    # find_all also returns the rows of tables nested inside this one. Those
+    # are handled when their own cell is read, so they are skipped here.
+    return row.find_parent("table") is table and not _is_hidden(row)
+
+
+def _row_cells(row: Tag) -> list[str]:
+    """The text of each cell of a row that has any, with stray symbols put back on their number."""
+    cells: list[str] = []
+    for cell in row.find_all(["td", "th"], recursive=False):
+        text = "" if _is_hidden(cell) else _clean("".join(_text_pieces(cell)))
+        if not text:
+            continue
+        if cells and (cells[-1] in ATTACH_TO_NEXT_CELL or text in ATTACH_TO_PREVIOUS_CELL):
+            cells[-1] += text  # "$" + "500" -> "$500", "(1,234" + ")" -> "(1,234)"
+        else:
+            cells.append(text)
+    return cells

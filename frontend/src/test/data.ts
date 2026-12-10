@@ -52,7 +52,7 @@ export const BUSINESS: Section = {
   ...READY_FILING.sections[1],
   passages: [
     { id: 101, position: 0, text: 'The Company designs phones.\nIt also sells services.' },
-    { id: 102, position: 1, text: 'Products | 294,866 | 298,085' },
+    { id: 102, position: 1, text: 'Fiscal 2024 | Fiscal 2023\nProducts | 294,866 | 298,085' },
   ],
 }
 
