@@ -7,9 +7,10 @@ string here.
 """
 
 import re
+import warnings
 from collections.abc import Iterator
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, Tag, XMLParsedAsHTMLWarning
 from bs4.element import NavigableString
 
 # Tags whose content a reader never sees. <ix:header> holds the machine-readable
@@ -24,6 +25,10 @@ BLOCK_TAGS = {
 
 HIDDEN_STYLE = re.compile(r"display\s*:\s*none", re.IGNORECASE)
 WHITESPACE = re.compile(r"\s+")  # also matches the non-breaking spaces filings are full of
+# Characters that take up no room on screen: the zero-width space, non-joiner
+# and joiner, the word joiner and the byte order mark. Some filing software
+# puts one on every blank line and in every empty table cell.
+ZERO_WIDTH = re.compile("[​‌‍⁠﻿]")
 
 # Lines that only exist because the filing was laid out as printed pages:
 # a page number, a "Table of Contents" link, or a footer like "Apple Inc. | 2024 Form 10-K | 23".
@@ -38,7 +43,11 @@ ATTACH_TO_PREVIOUS_CELL = {")", "%", ")%"}
 
 
 def html_to_paragraphs(html: str) -> list[str]:
-    soup = BeautifulSoup(html, "lxml")
+    with warnings.catch_warnings():
+        # Modern filings are XHTML: HTML written by the stricter rules of XML.
+        # The HTML parser reads them correctly, but warns about every one.
+        warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)
+        soup = BeautifulSoup(html, "lxml")
     # _text_pieces emits a newline wherever a new line starts, and nowhere else.
     lines = "".join(_text_pieces(soup)).split("\n")
     paragraphs = (_clean(line) for line in lines)
@@ -46,7 +55,7 @@ def html_to_paragraphs(html: str) -> list[str]:
 
 
 def _clean(text: str) -> str:
-    return WHITESPACE.sub(" ", text).strip()
+    return WHITESPACE.sub(" ", ZERO_WIDTH.sub("", text)).strip()
 
 
 def _is_hidden(tag: Tag) -> bool:
