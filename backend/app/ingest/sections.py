@@ -70,8 +70,10 @@ ROMAN = r"(i{1,3}|iv)"
 
 # "Item 1A. Risk Factors", "ITEM 1A — RISK FACTORS", "Part I, Item 1A. Risk Factors", ...
 # Groups: (1) the part, if written; (2) the item number; (3) the rest of the line.
+# [il] also accepts "ltem" spelled with a lowercase L. It looks right on screen,
+# and one of the first real annual reports this was tried on has that typo.
 ITEM_LINE = re.compile(
-    rf"^(?:part\s+{ROMAN}{SEPARATORS})?items?\s+(\d{{1,2}}[a-c]?)\b{SEPARATORS}(.*)$",
+    rf"^(?:part\s+{ROMAN}{SEPARATORS})?[il]tems?\s+(\d{{1,2}}[a-c]?)\b{SEPARATORS}(.*)$",
     re.IGNORECASE,
 )
 # "PART II", "Part II — Other Information". Groups: (1) the part; (2) the rest of the line.

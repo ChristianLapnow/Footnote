@@ -69,6 +69,7 @@ def test_table_of_contents_entries_stay_on_the_cover_page() -> None:
         "Item 1A Risk Factors",
         "Item 1A.",
         "Part I, Item 1A. Risk Factors",
+        "ltem 1A. Risk Factors",  # a lowercase L for the capital I: seen in a real annual report
     ],
 )
 def test_headings_are_recognised_however_they_are_punctuated(heading: str) -> None:
