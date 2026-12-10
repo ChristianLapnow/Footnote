@@ -1,0 +1,61 @@
+import { useId, useState } from 'react'
+import { useNavigate } from 'react-router'
+
+// The same rule the API applies, so an obvious typo is caught without a request.
+const TICKER = /^[A-Z0-9.-]{1,10}$/
+
+/** The search box: type a ticker, land on that company's page. */
+export function TickerSearch() {
+  const navigate = useNavigate()
+  const id = useId() // ties the label and the message to the input
+  const [value, setValue] = useState('')
+  const [problem, setProblem] = useState('')
+
+  function search() {
+    const ticker = value.trim().toUpperCase()
+    if (ticker === '') return
+    if (!TICKER.test(ticker)) {
+      setProblem('A ticker is 1 to 10 letters or digits, such as AAPL or BRK.B.')
+      return
+    }
+    navigate(`/company/${encodeURIComponent(ticker)}`)
+  }
+
+  return (
+    <form
+      className="ticker-search"
+      onSubmit={(event) => {
+        event.preventDefault() // stay on the page instead of reloading it
+        search()
+      }}
+    >
+      <label className="ticker-search__label" htmlFor={id}>
+        Ticker
+      </label>
+      <div className="ticker-search__controls">
+        <input
+          id={id}
+          className="ticker-search__input"
+          value={value}
+          onChange={(event) => {
+            setValue(event.target.value)
+            setProblem('')
+          }}
+          autoCapitalize="characters"
+          autoComplete="off"
+          spellCheck={false}
+          aria-invalid={problem !== ''}
+          aria-describedby={problem ? `${id}-problem` : undefined}
+        />
+        <button className="button" type="submit">
+          Find filings
+        </button>
+      </div>
+      {problem && (
+        <p className="ticker-search__problem" id={`${id}-problem`} role="alert">
+          {problem}
+        </p>
+      )}
+    </form>
+  )
+}
