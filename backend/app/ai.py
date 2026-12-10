@@ -1,9 +1,10 @@
 """The one place that talks to AI providers.
 
 Which provider and model are used is decided by environment variables
-(EMBEDDING_PROVIDER, EMBEDDING_MODEL, EMBEDDING_API_KEY), so switching
-provider is a settings change and not a code change. The rest of the app only
-knows the small Embedder interface below.
+(EMBEDDING_PROVIDER and EMBEDDING_MODEL, plus the provider's own key:
+OPENAI_API_KEY or VOYAGE_API_KEY), so switching provider is a settings change
+and not a code change. The rest of the app only knows the small Embedder
+interface below.
 
 Phase 1 needs embeddings only. The language model that answers questions in
 phase 2 will be added here behind the same kind of interface.
@@ -78,15 +79,15 @@ class Provider:
 
 
 PROVIDERS = {
-    "voyage": Provider(
-        url="https://api.voyageai.com/v1/embeddings",
-        default_model="voyage-4-lite",
-        options={"input_type": "document", "output_dimension": EMBEDDING_DIMENSIONS},
-    ),
     "openai": Provider(
         url="https://api.openai.com/v1/embeddings",
         default_model="text-embedding-3-small",
         options={"dimensions": EMBEDDING_DIMENSIONS},
+    ),
+    "voyage": Provider(
+        url="https://api.voyageai.com/v1/embeddings",
+        default_model="voyage-4-lite",
+        options={"input_type": "document", "output_dimension": EMBEDDING_DIMENSIONS},
     ),
 }
 
@@ -147,21 +148,27 @@ class ApiEmbedder:
         return response
 
 
-def build_embedder(settings: Settings) -> Embedder:
+def build_embedder(
+    settings: Settings,
+    transport: httpx2.BaseTransport | None = None,  # tests pass a fake here
+) -> Embedder:
     """Create the embedder that the settings ask for."""
     name = settings.embedding_provider.strip().lower()
     if name == "fake":
         return FakeEmbedder()
     if name not in PROVIDERS:
-        choices = ", ".join(["fake", *PROVIDERS])
+        choices = ", ".join([*PROVIDERS, "fake"])
         raise EmbeddingNotConfigured(
             f"EMBEDDING_PROVIDER is {name!r}, but it must be one of: {choices}."
         )
-    api_key = settings.embedding_api_key.get_secret_value()
+    # Each provider is only ever given its own key, never another provider's.
+    api_keys = {"openai": settings.openai_api_key, "voyage": settings.voyage_api_key}
+    api_key = api_keys[name].get_secret_value()
     if not api_key:
         raise EmbeddingNotConfigured(
-            f"EMBEDDING_API_KEY is not set, and the {name} provider needs one. "
+            f"{name.upper()}_API_KEY is not set, and the {name} provider needs it. "
             "Add it to .env, or set EMBEDDING_PROVIDER=fake to run without a key."
         )
     provider = PROVIDERS[name]
-    return ApiEmbedder(provider, settings.embedding_model or provider.default_model, api_key)
+    model = settings.embedding_model or provider.default_model
+    return ApiEmbedder(provider, model, api_key, transport)

@@ -191,6 +191,15 @@ def test_an_error_never_contains_the_api_key() -> None:
 # --- Choosing the provider from settings ------------------------------------
 
 
+def test_openai_is_the_provider_unless_another_is_chosen(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("EMBEDDING_PROVIDER")  # the test setup chooses "fake"; undo that here
+
+    embedder = build_embedder(settings(openai_api_key="k"))
+
+    assert isinstance(embedder, ApiEmbedder)
+    assert embedder.model == "text-embedding-3-small"
+
+
 def test_the_fake_provider_needs_no_key() -> None:
     embedder = build_embedder(settings(embedding_provider="fake"))
 
@@ -199,9 +208,9 @@ def test_the_fake_provider_needs_no_key() -> None:
 
 
 def test_a_real_provider_uses_its_default_model_unless_one_is_set() -> None:
-    default = build_embedder(settings(embedding_provider="voyage", embedding_api_key="k"))
+    default = build_embedder(settings(embedding_provider="voyage", voyage_api_key="k"))
     chosen = build_embedder(
-        settings(embedding_provider="voyage", embedding_api_key="k", embedding_model="voyage-4")
+        settings(embedding_provider="voyage", voyage_api_key="k", embedding_model="voyage-4")
     )
 
     assert default.model == "voyage-4-lite"
@@ -209,16 +218,36 @@ def test_a_real_provider_uses_its_default_model_unless_one_is_set() -> None:
 
 
 def test_provider_names_are_not_case_sensitive() -> None:
-    embedder = build_embedder(settings(embedding_provider="OpenAI", embedding_api_key="k"))
+    embedder = build_embedder(settings(embedding_provider="OpenAI", openai_api_key="k"))
 
     assert embedder.model == "text-embedding-3-small"
 
 
-def test_a_real_provider_without_a_key_is_a_configuration_error() -> None:
-    with pytest.raises(EmbeddingNotConfigured, match="EMBEDDING_API_KEY"):
-        build_embedder(settings(embedding_provider="voyage"))
+def test_each_provider_is_sent_its_own_key_and_no_other() -> None:
+    provider = FakeProvider(ok(0.1), ok(0.1))
+    transport = httpx2.MockTransport(provider.handle)
+    keys = {"openai_api_key": "openai-key", "voyage_api_key": "voyage-key"}
+
+    build_embedder(settings(embedding_provider="openai", **keys), transport).embed(["a text"])
+    build_embedder(settings(embedding_provider="voyage", **keys), transport).embed(["a text"])
+
+    sent = [(request.url.host, request.headers["Authorization"]) for request in provider.requests]
+    assert sent == [
+        ("api.openai.com", "Bearer openai-key"),
+        ("api.voyageai.com", "Bearer voyage-key"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("provider", "missing"), [("openai", "OPENAI_API_KEY"), ("voyage", "VOYAGE_API_KEY")]
+)
+def test_a_provider_without_its_key_names_the_variable_to_set(provider: str, missing: str) -> None:
+    no_keys = settings(embedding_provider=provider, openai_api_key="", voyage_api_key="")
+
+    with pytest.raises(EmbeddingNotConfigured, match=missing):
+        build_embedder(no_keys)
 
 
 def test_an_unknown_provider_is_a_configuration_error() -> None:
     with pytest.raises(EmbeddingNotConfigured, match="EMBEDDING_PROVIDER"):
-        build_embedder(settings(embedding_provider="nonesuch", embedding_api_key="k"))
+        build_embedder(settings(embedding_provider="nonesuch", openai_api_key="k"))
