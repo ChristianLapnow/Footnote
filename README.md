@@ -131,7 +131,101 @@ fake SEC, so they never touch the network. The same checks run in GitHub Actions
 | --- | --- |
 | Backend | `ruff check`, `ruff format --check`, `mypy` (strict), `pytest` |
 | Frontend | `oxlint`, `tsc`, `vitest`, production build |
-| Container | The production API image builds |
+| Container | The production API image builds. On `main` it is then published for deployment |
+
+## Deploying to Azure
+
+One script, [scripts/deploy-azure.ps1](scripts/deploy-azure.ps1), creates everything and deploys
+the code. Each part runs on the cheapest Azure service that fits:
+
+| Part | Where it runs | Why this one |
+| --- | --- | --- |
+| Web app | Storage account, static website | A few megabytes of files served over HTTPS for cents a month, in any region |
+| API | Container Apps, consumption plan | Billed per second while it handles requests, and scales to zero when idle. No fixed fee, and the monthly free grant covers about 100 hours of this app running |
+| Database | PostgreSQL flexible server, Burstable B1ms, 32 GB | The smallest size there is, and it supports pgvector. $0.017 an hour, about $12 a month, where no free allowance covers it |
+| API image | GitHub Container Registry | Free for public images. Azure's own registry has a daily charge |
+
+Prices are Azure's list prices for East US 2 in December 2026. New Azure accounts get 750 hours a
+month of the B1ms database free for their first year.
+
+Azure Static Web Apps is free and was the first choice for the web app. It exists in only five
+regions, though, and an Azure for Students subscription may deploy to only about five regions of
+its own, which usually do not overlap. A storage account works in every region.
+
+### Steps
+
+1. Sign in to Azure:
+
+   ```powershell
+   az login
+   ```
+
+2. Merge to `main`. The `Publish API image` job in CI pushes the API's container image to
+   `ghcr.io/<your GitHub name>/footnote-api`, tagged with the commit id.
+
+3. The first time only, make that package public so Azure can download it without a password:
+   on GitHub, open your profile, then Packages, `footnote-api`, Package settings, Change
+   visibility.
+
+4. Run the script with your own contact email for the SEC:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\scripts\deploy-azure.ps1 -SecContactEmail you@example.com
+   ```
+
+   It prints the address of the web app and of the API when it finishes. The first run takes
+   around ten minutes, most of it Azure creating the database server.
+
+To deploy a newer version, merge it to `main`, wait for CI and run the same command. What already
+exists is kept; only the API's image and the web app's files are replaced.
+
+### What the script does
+
+1. Reads which regions the subscription allows and uses the first, unless `-Location` names one.
+2. Checks that the image is published and public, before creating anything.
+3. Creates a resource group, `footnote-rg`, that holds everything else.
+4. Creates the storage account and switches on static website hosting, which gives the web app
+   its address.
+5. Creates the PostgreSQL server with a random password, allows the pgvector extension on it and
+   creates the `footnote` database.
+6. Creates the Container App from the image, with at most one replica. The database address is
+   stored as a secret, and only the web app's address is allowed to call the API from a browser.
+7. Waits for `GET /health` to answer. The container applies the database migrations as it starts.
+8. Builds the web app with the API's address and uploads it to the storage account.
+
+| Option | What it is for |
+| --- | --- |
+| `-Location` | Use a region other than the first one the subscription allows |
+| `-DatabaseLocation` | Put only the database elsewhere, when Azure refuses to create one in the main region |
+| `-EmbeddingProvider voyage` | Store real embeddings. The script asks for the API key and keeps it as a secret |
+
+### Keeping the cost down
+
+The database is the only part that costs money while nobody is using the app. Stop it between
+demos. The script ends by printing this command with your server's real name, and Azure starts a
+stopped server again after seven days:
+
+```powershell
+az postgres flexible-server stop --resource-group footnote-rg --name footnote-db-12345678
+```
+
+To delete everything the script created:
+
+```powershell
+az group delete --name footnote-rg
+```
+
+### What the cheap options cost in other ways
+
+- The first request after a quiet spell waits several seconds while the API's container starts.
+- For an address that exists only inside the React app, such as `/company/AAPL`, the storage
+  account sends the app along with a "404 Not Found" status. Browsers show the page as normal,
+  but a search engine would not index it.
+- The database accepts connections from any Azure service, not only from this app. It is
+  protected by a long random password and encryption in transit. Private networking would close
+  that gap and costs more.
+- Logs are not kept. `az containerapp logs show --name footnote-api --resource-group footnote-rg`
+  shows them live.
 
 ## The API
 
@@ -176,6 +270,8 @@ frontend/
     format.ts          dates and labels as shown on the page
     pages/             the home, company, filing and not-found pages
     components/        the search box, the reader, the page frame
+scripts/
+  deploy-azure.ps1     creates the Azure resources and deploys to them
 docker-compose.yml     the three local services
 env.example            every setting, explained
 ```
