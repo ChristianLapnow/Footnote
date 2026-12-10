@@ -14,6 +14,7 @@
       2. Merge to main and wait for the "Publish API image" job in GitHub Actions.
       3. Once only: make the footnote-api package public on GitHub
          (your profile > Packages > footnote-api > Package settings > Change visibility).
+      4. Have your OpenAI API key at hand. A first deployment asks for it.
 
     Running it again is safe. Resources that exist are kept; only the code is updated.
     To delete everything:  az group delete --name footnote-rg
@@ -25,7 +26,7 @@
     .\scripts\deploy-azure.ps1 -SecContactEmail you@example.com -DatabaseLocation swedencentral
 
 .EXAMPLE
-    .\scripts\deploy-azure.ps1 -SecContactEmail you@example.com -EmbeddingProvider voyage
+    .\scripts\deploy-azure.ps1 -SecContactEmail you@example.com -EmbeddingProvider fake
 #>
 param(
     # The contact address sent to the SEC with every request, as the SEC requires.
@@ -45,9 +46,10 @@ param(
     # Which published image to run. Default: the newest commit on main.
     [string] $ImageTag = '',
 
-    # 'voyage' or 'openai' to store real embeddings; you are then asked for the API
-    # key. Leave this out to keep the current setting (a new deployment uses 'fake').
-    [ValidateSet('', 'fake', 'voyage', 'openai')]
+    # Which service makes the embeddings. For 'openai' or 'voyage' you are asked for
+    # that provider's API key; 'fake' needs none and stores meaningless vectors.
+    # Leave this out to keep the current setting (a first deployment uses 'openai').
+    [ValidateSet('', 'openai', 'voyage', 'fake')]
     [string] $EmbeddingProvider = ''
 )
 
@@ -171,9 +173,25 @@ if (-not (Test-ImagePublished $repository $ImageTag)) {
     throw "Azure would not be able to download $image. Either the 'Publish API image' job has not finished for that commit (see the Actions tab on GitHub), or the footnote-api package is still private (make it public under Package settings)."
 }
 
-# Embeddings: asked for up front, so the script can then run unattended.
+Write-Step 'Checking what is already deployed'
+# The group is asked about first: listing what is in a group that does not exist is an error.
+$apiExists = $false
+if ("$(Invoke-Az group exists --name $ResourceGroup --output tsv)".Trim() -eq 'true') {
+    $apiExists = Test-AzResource ('resource', 'list', '--resource-type', 'Microsoft.App/containerApps') $apiName
+}
+if ($apiExists) {
+    Write-Host 'The API is already deployed. This run updates it.'
+}
+else {
+    Write-Host 'This is a first deployment.'
+    # The app's own default provider is OpenAI, so a new deployment needs its key.
+    if (-not $EmbeddingProvider) { $EmbeddingProvider = 'openai' }
+}
+
+# The key is asked for up front, so the script can then run unattended.
 $embeddingKey = ''
 if ($EmbeddingProvider -and $EmbeddingProvider -ne 'fake') {
+    Write-Host "Embeddings will come from $EmbeddingProvider. To deploy without a key, press Ctrl+C and pass -EmbeddingProvider fake."
     $typed = Read-Host "API key for $EmbeddingProvider (your typing is hidden)" -AsSecureString
     $embeddingKey = (New-Object System.Net.NetworkCredential('', $typed)).Password
     if ($embeddingKey -notmatch '^[A-Za-z0-9._-]+$') {
@@ -205,7 +223,6 @@ Invoke-Az storage blob service-properties update --account-name $webAccount --au
 $webOrigin = "$(Invoke-Az storage account show --name $webAccount --resource-group $ResourceGroup --query primaryEndpoints.web --output tsv)".Trim().TrimEnd('/')
 
 Write-Step 'PostgreSQL (the database)'
-$apiExists = Test-AzResource ('containerapp', 'list') $apiName
 $databaseUrl = ''
 if (-not $apiExists) {
     # The password is made up here, given to Azure, and kept only as a secret
@@ -253,12 +270,15 @@ $settings = @(
     "CORS_ORIGINS=$webOrigin" # only the web app may call the API from a browser
 )
 if ($EmbeddingProvider) { $settings += "EMBEDDING_PROVIDER=$EmbeddingProvider" }
-if ($embeddingKey) { $settings += 'EMBEDDING_API_KEY=secretref:embedding-api-key' }
+# The key is stored as a secret named after its provider (openai-api-key) and
+# reaches the app under the name that provider's own tools use (OPENAI_API_KEY).
+$keySecret = "${EmbeddingProvider}-api-key"
+if ($embeddingKey) { $settings += "$($EmbeddingProvider.ToUpper())_API_KEY=secretref:$keySecret" }
 
 if ($apiExists) {
     if ($embeddingKey) {
         Invoke-Az containerapp secret set --name $apiName --resource-group $ResourceGroup `
-            --secrets "embedding-api-key=$embeddingKey" --output none
+            --secrets "$keySecret=$embeddingKey" --output none
     }
     Invoke-Az containerapp update --name $apiName --resource-group $ResourceGroup `
         --image $image --set-env-vars @settings --output none
@@ -266,7 +286,7 @@ if ($apiExists) {
 else {
     # Secrets are stored by Azure and handed to the app as environment variables.
     $secrets = @("database-url=$databaseUrl")
-    if ($embeddingKey) { $secrets += "embedding-api-key=$embeddingKey" }
+    if ($embeddingKey) { $secrets += "$keySecret=$embeddingKey" }
     # One small replica at most, and none at all while nobody is using the app.
     Invoke-Az containerapp create --name $apiName --resource-group $ResourceGroup `
         --environment $environmentName --image $image --target-port 8000 --ingress external `
@@ -318,5 +338,7 @@ Invoke-Az storage blob upload-batch --account-name $webAccount --auth-mode key `
 Write-Host "`nDeployed." -ForegroundColor Green
 Write-Host "  Web app: $webOrigin"
 Write-Host "  API:     https://$apiHost"
+Write-Host "`nTo preload the demo companies, so that visitors find filings ready to read:"
+Write-Host "  docker compose exec api python -m app.seed --api-url https://$apiHost"
 Write-Host "`nThe database is the only part billed while idle. To pause it between demos:"
 Write-Host "  az postgres flexible-server stop --resource-group $ResourceGroup --name $databaseServer"
