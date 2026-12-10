@@ -436,17 +436,56 @@ a:hover {
   overflow-wrap: break-word;
 }
 
-/* A row of a table from the filing: compact, figures aligned, ruled like a ledger. */
-.reading__row {
-  padding: var(--space-1) 0;
-  border-bottom: 1px solid var(--rule);
-  font-size: var(--text-small);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: break-word;
+/*
+  A table from the filing, set like a ledger: a hairline under every row,
+  labels on the left, figures lined up on the right.
+*/
+.reading__table-box {
+  margin-top: var(--space-6);
+  overflow-x: auto;
 }
 
-.reading__para + .reading__row {
-  margin-top: var(--space-4);
+.reading__table-box + .reading__para {
+  margin-top: var(--space-6);
+}
+
+.reading__table {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 1px solid var(--ink);
+  font-size: var(--text-small);
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.reading__table th,
+.reading__table td {
+  padding: var(--space-2) 0 var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--rule);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: bottom;
+}
+
+.reading__table th:first-child,
+.reading__table td:first-child {
+  padding-left: 0;
+}
+
+/* The label of a row may wrap, but never gets too narrow to read. */
+.reading__table th[scope='row'] {
+  min-width: 11rem;
+}
+
+.reading__table .reading__figure {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* A heading inside a table, such as "Current assets:". */
+.reading__table .reading__group {
+  padding-top: var(--space-4);
+  font-weight: 500;
 }
 
 /* ---------- Page not found ---------- */

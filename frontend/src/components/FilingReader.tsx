@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { errorMessage, getSection } from '../api'
 import { sectionHeading } from '../format'
+import { isFigure, toBlocks, type Row } from '../tables'
 import type { FilingDetail, Section, SectionSummary } from '../types'
 
 /**
@@ -109,12 +110,62 @@ function SectionText({ filingId, sectionId }: { filingId: number; sectionId: num
   )
   return (
     <div className="reading__text">
-      {lines.map((line) => (
-        // A table row arrives as its cells joined by " | " and gets a compact style.
-        <p key={line.key} className={line.text.includes(' | ') ? 'reading__row' : 'reading__para'}>
-          {line.text}
-        </p>
-      ))}
+      {toBlocks(lines).map((block) =>
+        block.kind === 'table' ? (
+          <FilingTable key={block.key} rows={block.rows} />
+        ) : (
+          <p key={block.key} className="reading__para">
+            {block.text}
+          </p>
+        ),
+      )}
     </div>
+  )
+}
+
+/** A table from the filing: labels on the left, figures lined up on the right. */
+function FilingTable({ rows }: { rows: Row[] }) {
+  const columns = Math.max(...rows.map((row) => row.cells.length))
+  return (
+    // A wide table scrolls sideways inside this box, so the page itself never does.
+    <div className="reading__table-box">
+      <table className="reading__table">
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.key}>{tableCells(row.cells, columns)}</tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function tableCells(cells: string[], columns: number) {
+  // One cell is a heading inside the table, such as "Current assets:".
+  if (cells.length === 1) {
+    return (
+      <th className="reading__group" colSpan={columns} scope="rowgroup">
+        {cells[0]}
+      </th>
+    )
+  }
+  // A row that starts with a figure has no label (a row of years, say), so
+  // its cells belong above the figure columns, at the right-hand side.
+  const hasLabel = !isFigure(cells[0])
+  const figures = hasLabel ? cells.slice(1) : cells
+  const missing = columns - cells.length
+  return (
+    <>
+      {hasLabel && <th scope="row">{cells[0]}</th>}
+      {!hasLabel && missing > 0 && <td colSpan={missing} />}
+      {figures.map((cell, index) => (
+        // Cells never move within a row, so their position is a safe key.
+        // oxlint-disable-next-line react/no-array-index-key
+        <td key={index} className={isFigure(cell) ? 'reading__figure' : undefined}>
+          {cell}
+        </td>
+      ))}
+      {hasLabel && missing > 0 && <td colSpan={missing} />}
+    </>
   )
 }

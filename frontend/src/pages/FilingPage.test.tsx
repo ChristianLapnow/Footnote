@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { expect, test } from 'vitest'
@@ -46,7 +46,13 @@ test('a ready filing opens on its first numbered section', async () => {
   expect(await screen.findByRole('heading', { name: 'Item 1. Business' })).toBeInTheDocument()
   expect(screen.getByText('The Company designs phones.')).toBeInTheDocument()
   expect(screen.getByText('It also sells services.')).toBeInTheDocument()
-  expect(screen.getByText('Products | 294,866 | 298,085')).toBeInTheDocument()
+  // A row of a table from the filing is shown as a row of a real table.
+  const row = screen.getByRole('row', { name: 'Products 294,866 298,085' })
+  expect(within(row).getByRole('rowheader', { name: 'Products' })).toBeInTheDocument()
+  expect(within(row).getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
+    '294,866',
+    '298,085',
+  ])
 })
 
 test('choosing another section shows its text and marks it as current', async () => {
