@@ -10,7 +10,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.answering import Draft, Source
-from app.asking import PASSAGES_PER_QUESTION, risk_outline
+from app.asking import (
+    LONGEST_HEADING_CHARS,
+    LONGEST_OUTLINE_CHARS,
+    PASSAGES_PER_QUESTION,
+    outline_text,
+    risk_outline,
+)
 from app.deps import get_embedder
 from app.main import app
 from app.retrieval import FoundPassage
@@ -112,3 +118,27 @@ def test_a_section_with_only_a_few_risks_gets_no_list(client: TestClient, sec: F
     [(_, sources)] = answerer.asked
     assert any(source.section.startswith("Item 1A") for source in sources)
     assert all("list of the headings" not in source.section for source in sources)
+
+
+def test_the_list_names_every_risk_however_many_there_are() -> None:
+    # Sixty long headings do not fit as they are. Each is cut shorter; none is dropped.
+    headings = [
+        f"Risk {n}: " + "trouble of this kind could reduce our profit " * 6 for n in range(60)
+    ]
+
+    lines = outline_text(headings).splitlines()
+
+    assert len(lines) == 60
+    assert all(line.startswith(f"- Risk {n}: ") for n, line in enumerate(lines))
+    assert len(outline_text(headings)) <= LONGEST_OUTLINE_CHARS
+
+
+def test_a_heading_that_is_cut_says_so() -> None:
+    long = "Our business could suffer. " * 20  # 540 characters
+    short = "Fuel prices could rise."
+
+    cut, whole = outline_text([long, short]).splitlines()
+
+    assert cut.endswith("…")
+    assert len(cut) <= LONGEST_HEADING_CHARS + len("- …")
+    assert whole == "- Fuel prices could rise."

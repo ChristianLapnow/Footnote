@@ -28,10 +28,24 @@ PASSAGES_PER_QUESTION = 6
 RISK_FACTORS_ITEM = "Item 1A"
 # A list shorter than this is not worth a place in the prompt.
 FEWEST_HEADINGS = 5
-# The most the list may take up. A long heading is cut, then the list is.
+# The most the list may take up: about 2,500 tokens, which fits in the model's
+# context beside six passages. A long heading is cut. When there are so many
+# risks that the list would still be too long, every heading is cut shorter:
+# a risk is never left out.
 LONGEST_HEADING_CHARS = 300
-LONGEST_OUTLINE_CHARS = 6_000
+LONGEST_OUTLINE_CHARS = 10_000
 OUTLINE_TITLE = "list of the headings in this section"
+
+
+def outline_text(headings: list[str]) -> str:
+    """The headings as a list, one to a line, each cut if it must be so that all of them fit."""
+    # Each line is "- ", the heading, perhaps "…", and a line break.
+    room = LONGEST_OUTLINE_CHARS // max(len(headings), 1) - len("- …\n")
+    longest = max(min(LONGEST_HEADING_CHARS, room), 1)
+    return "\n".join(
+        f"- {heading}" if len(heading) <= longest else f"- {heading[:longest].rstrip()}…"
+        for heading in headings
+    )
 
 
 def risk_outline(db: Session, found: list[FoundPassage]) -> FoundPassage | None:
@@ -64,10 +78,7 @@ def risk_outline(db: Session, found: list[FoundPassage]) -> FoundPassage | None:
     risks = split_into_risks(section_lines([(row.id, row.text) for row in passages]))
     if len(risks) < FEWEST_HEADINGS:
         return None
-    headings = "\n".join(f"- {risk.heading[:LONGEST_HEADING_CHARS]}" for risk in risks)
-    if len(headings) > LONGEST_OUTLINE_CHARS:
-        # Cut at the end of a line, so the last heading shown is a whole one.
-        headings = headings[:LONGEST_OUTLINE_CHARS].rsplit("\n", 1)[0]
+    headings = outline_text([risk.heading for risk in risks])
     return FoundPassage(
         passage_id=passages[0].id,
         section_id=section.section_id,
