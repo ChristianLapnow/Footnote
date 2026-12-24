@@ -237,8 +237,8 @@ running on a laptop:
 This measures whether the search looks in the right place and whether the model declines when it
 should. It does not grade whether each written answer is correct: nobody has marked the answers
 by hand. Eighteen questions are also few, so the percentages are a rough guide. The two answers
-that cited another part cited the notes to the financial statements (Item 8), which often repeat
-what the expected item says.
+that cited another part were about where the shares trade (it cited Item 7, not Item 5) and
+about currency swings (it cited Items 1A and 8, not Item 7A).
 
 ## Tests and checks
 
