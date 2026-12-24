@@ -72,6 +72,7 @@ export const FOUND_PASSAGES: SearchResponse = {
       section_item: 'Item 1A',
       section_title: 'Risk Factors',
       text: 'Demand for phones may fall.',
+      excerpt: 'Demand for phones may fall.',
       score: 0.71,
     },
     {
@@ -80,6 +81,7 @@ export const FOUND_PASSAGES: SearchResponse = {
       section_item: 'Item 1',
       section_title: 'Business',
       text: 'The Company designs phones.\nIt also sells services.',
+      excerpt: '…It also sells services.',
       score: 0.42,
     },
   ],
@@ -98,6 +100,7 @@ export const ANSWER: AskResponse = {
       section_item: 'Item 1A',
       section_title: 'Risk Factors',
       text: 'Demand for phones may fall.',
+      excerpt: 'Demand for phones may fall.',
     },
     {
       number: 2,
@@ -106,6 +109,7 @@ export const ANSWER: AskResponse = {
       section_item: 'Item 1',
       section_title: 'Business',
       text: 'The Company designs phones.\nIt also sells services.',
+      excerpt: '…It also sells services.',
     },
   ],
 }

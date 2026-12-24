@@ -248,6 +248,9 @@ test('a question is answered in writing, with a link to each source', async () =
     '/filings/7?section=13&passage=103',
   )
   expect(within(sources[0]).getByText('Demand for phones may fall.')).toBeInTheDocument()
+  // The preview is the part of the passage the API picked out, not its first lines.
+  expect(within(sources[1]).getByText('…It also sells services.')).toBeInTheDocument()
+  expect(within(sources[1]).queryByText(/The Company designs phones/)).not.toBeInTheDocument()
   expect(within(sources[1]).getByRole('link', { name: 'Item 1. Business' })).toHaveAttribute(
     'href',
     '/filings/7?section=12&passage=101',
@@ -406,6 +409,7 @@ test('after “not found”, the reader can list the passages closest to the que
   expect(items).toHaveLength(2)
   expect(within(items[0]).getByRole('link', { name: 'Item 1A. Risk Factors' })).toBeInTheDocument()
   expect(within(items[0]).getByText('Demand for phones may fall.')).toBeInTheDocument()
+  expect(within(items[1]).getByText('…It also sells services.')).toBeInTheDocument()
   expect(within(items[1]).getByRole('link', { name: 'Item 1. Business' })).toBeInTheDocument()
   // The button has done its work and gone; focus moves to what it brought.
   expect(

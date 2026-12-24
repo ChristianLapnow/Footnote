@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.ai import Embedder, EmbeddingError
 from app.answering import Answerer, AnswerError, Source, check_citations
+from app.excerpts import best_excerpt, sentences_citing
 from app.retrieval import NotSearchable, find_passages
 from app.schemas import AskOut, Citation
 
@@ -64,6 +65,9 @@ def answer_question(
                 section_item=found[given - 1].section_item,
                 section_title=found[given - 1].section_title,
                 text=found[given - 1].text,
+                excerpt=best_excerpt(
+                    found[given - 1].text, question, also=sentences_citing(checked.text, given)
+                ),
             )
             for given in checked.cited
         ],

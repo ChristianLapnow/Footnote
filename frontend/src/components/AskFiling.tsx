@@ -6,8 +6,6 @@ import type { AskResponse, Citation, SearchResponse } from '../types'
 
 // The API refuses anything longer, so the box does not accept it.
 const LONGEST_QUESTION = 500
-// Enough of a passage to judge whether it is worth opening.
-const EXCERPT_CHARS = 280
 
 /**
  * The question box above a filing's text, and the answer written for the question.
@@ -185,7 +183,7 @@ export function AskFiling({
                             title: citation.section_title,
                           })}
                         </Link>
-                        <p className="found__excerpt">{excerpt(citation.text)}</p>
+                        <p className="found__excerpt">{citation.excerpt}</p>
                       </li>
                     ))}
                   </ol>
@@ -236,7 +234,7 @@ export function AskFiling({
                   <Link className="found__link" to={{ search: passageAddress(result) }}>
                     {sectionHeading({ item: result.section_item, title: result.section_title })}
                   </Link>
-                  <p className="found__excerpt">{excerpt(result.text)}</p>
+                  <p className="found__excerpt">{result.excerpt}</p>
                 </li>
               ))}
             </ol>
@@ -283,10 +281,4 @@ function paragraphs(text: string): string[] {
 /** The part of the address that opens a passage's section and goes to the passage. */
 function passageAddress(passage: { section_id: number; passage_id: number }): string {
   return `?section=${passage.section_id}&passage=${passage.passage_id}`
-}
-
-/** The start of a passage, on one line. */
-function excerpt(text: string): string {
-  const oneLine = text.replaceAll('\n', ' ')
-  return oneLine.length <= EXCERPT_CHARS ? oneLine : `${oneLine.slice(0, EXCERPT_CHARS).trimEnd()}…`
 }

@@ -64,6 +64,7 @@ export interface SearchResult {
   section_item: string
   section_title: string
   text: string
+  excerpt: string // the few lines of `text` closest to the question, chosen by the API
   score: number // how close it is to the question: 1 is the same meaning, 0 unrelated
 }
 
@@ -80,6 +81,7 @@ export interface Citation {
   section_item: string
   section_title: string
   text: string
+  excerpt: string // the few lines of `text` closest to the question and the answer
 }
 
 /** A written answer to a question about one filing, with the passages it cites. */

@@ -77,6 +77,8 @@ class SearchResult(BaseModel):
     section_item: str
     section_title: str
     text: str
+    # The few lines of `text` that share the most words with the question.
+    excerpt: str
     # How close the passage is to the question: 1 means the same meaning, 0 unrelated.
     score: float
 
@@ -99,6 +101,8 @@ class Citation(BaseModel):
     section_item: str
     section_title: str
     text: str
+    # The few lines of `text` closest to the question and to what the answer says.
+    excerpt: str
 
 
 class AskOut(BaseModel):

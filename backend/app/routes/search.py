@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.ai import EmbeddingError
 from app.db import DbSession
 from app.deps import Embedding, require_questions_on
+from app.excerpts import best_excerpt
 from app.models import Filing, FilingStatus
 from app.retrieval import NotSearchable, find_passages
 from app.schemas import SearchOut, SearchResult
@@ -58,4 +59,7 @@ def search_filing(
         raise HTTPException(409, str(error)) from error
     except EmbeddingError as error:
         raise HTTPException(502, "The question could not be processed. Try again later.") from error
-    return SearchOut(question=question, results=[SearchResult(**asdict(p)) for p in found])
+    return SearchOut(
+        question=question,
+        results=[SearchResult(**asdict(p), excerpt=best_excerpt(p.text, question)) for p in found],
+    )
