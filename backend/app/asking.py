@@ -7,17 +7,75 @@ limit around it, and the evaluation script can call it directly.
 import re
 
 from fastapi import HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai import Embedder, EmbeddingError
 from app.answering import Answerer, AnswerError, Source, check_citations
+from app.compare import section_lines, split_into_risks
 from app.excerpts import best_excerpt, sentences_citing
-from app.retrieval import NotSearchable, find_passages
+from app.models import Passage
+from app.retrieval import FoundPassage, NotSearchable, find_passages
 from app.schemas import AskOut, Citation
 
 # How many passages the model is given to answer from. More would give it more
 # to go on, but a small model on a laptop reads slowly and loses the thread.
 PASSAGES_PER_QUESTION = 6
+
+
+# The Risk Factors section. Each risk in it opens with a heading that sums the
+# risk up in a sentence, which is what makes a list of its headings useful.
+RISK_FACTORS_ITEM = "Item 1A"
+# A list shorter than this is not worth a place in the prompt.
+FEWEST_HEADINGS = 5
+# The most the list may take up. A long heading is cut, then the list is.
+LONGEST_HEADING_CHARS = 300
+LONGEST_OUTLINE_CHARS = 6_000
+OUTLINE_TITLE = "list of the headings in this section"
+
+
+def risk_outline(db: Session, found: list[FoundPassage]) -> FoundPassage | None:
+    """The headings of every risk in the filing, as one more source for a question about risks.
+
+    "What are the main risks?" cannot be answered from six passages: a Risk
+    Factors section has dozens of risks, and the six passages closest to the
+    question cover a handful of them. But every risk has a one-sentence
+    heading, and all the headings together are short. So when at least half of
+    the passages found are from Risk Factors, the list of headings goes to the
+    model as well. Measured on the evaluation questions, this is what made
+    answers to broad questions about risk name the big risks.
+
+    It is only done for Risk Factors. Tried on every section, it made an answer
+    about another part of a filing worse: headings elsewhere are titles, and
+    say little.
+
+    The list stands in for a passage: it is cited like one, and its link opens
+    the start of the section.
+    """
+    in_risk_factors = [passage for passage in found if passage.section_item == RISK_FACTORS_ITEM]
+    if not in_risk_factors or 2 * len(in_risk_factors) < len(found):
+        return None
+    section = in_risk_factors[0]
+    passages = db.execute(
+        select(Passage.id, Passage.text)
+        .where(Passage.section_id == section.section_id)
+        .order_by(Passage.position)
+    ).all()
+    risks = split_into_risks(section_lines([(row.id, row.text) for row in passages]))
+    if len(risks) < FEWEST_HEADINGS:
+        return None
+    headings = "\n".join(f"- {risk.heading[:LONGEST_HEADING_CHARS]}" for risk in risks)
+    if len(headings) > LONGEST_OUTLINE_CHARS:
+        # Cut at the end of a line, so the last heading shown is a whole one.
+        headings = headings[:LONGEST_OUTLINE_CHARS].rsplit("\n", 1)[0]
+    return FoundPassage(
+        passage_id=passages[0].id,
+        section_id=section.section_id,
+        section_item=section.section_item,
+        section_title=f"{section.section_title}: {OUTLINE_TITLE}",
+        text=headings,
+        score=0.0,
+    )
 
 
 def answer_question(
@@ -30,6 +88,9 @@ def answer_question(
     except EmbeddingError as error:
         raise HTTPException(502, "The question could not be processed. Try again later.") from error
 
+    outline = risk_outline(db, found)
+    if outline is not None:
+        found = [*found, outline]
     sources = [
         Source(number, f"{passage.section_item}. {passage.section_title}".strip(". "), passage.text)
         for number, passage in enumerate(found, start=1)
