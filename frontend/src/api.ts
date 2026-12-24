@@ -2,6 +2,7 @@
 // never builds URLs or parses responses itself.
 
 import type {
+  AskResponse,
   Company,
   Filing,
   FilingDetail,
@@ -79,4 +80,18 @@ export function getSection(filingId: number, sectionId: number): Promise<Section
 /** The passages of a filing closest in meaning to a question, closest first. */
 export function searchFiling(filingId: number, question: string): Promise<SearchResponse> {
   return request<SearchResponse>(`/filings/${filingId}/search?q=${encodeURIComponent(question)}`)
+}
+
+/**
+ * A written answer to a question about one filing, with the passages it cites.
+ *
+ * A model writes the answer, which can take half a minute. The question goes
+ * in the body: it is the reader's own words, and addresses get logged.
+ */
+export function askFiling(filingId: number, question: string): Promise<AskResponse> {
+  return request<AskResponse>(`/filings/${filingId}/ask`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question }),
+  })
 }

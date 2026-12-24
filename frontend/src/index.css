@@ -263,6 +263,23 @@ a:hover {
   transform: translateY(1px);
 }
 
+/* The second choice on a page: the same shape, without the fill. */
+.button--secondary {
+  background: none;
+  color: var(--blue);
+}
+
+.button--secondary:hover {
+  background: var(--tint);
+  color: var(--blue-strong);
+}
+
+/* Busy with the last click. It stays focusable, so the keyboard keeps its place. */
+.button[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 /* ---------- Ticker search ---------- */
 
 .ticker-search {
@@ -734,7 +751,7 @@ a:hover {
   color: var(--ink-muted);
 }
 
-/* ---------- Filing: asking a question, and the passages found ---------- */
+/* ---------- Filing: asking a question, the answer, and the passages found ---------- */
 
 .ask {
   margin-bottom: var(--space-8);
@@ -774,6 +791,69 @@ a:hover {
 
 .ask__status {
   margin-top: var(--space-3);
+}
+
+/* Where questions cannot be asked: one quiet line in place of the box. */
+.ask--closed {
+  font-size: var(--text-small);
+}
+
+/* The question an answer is for, set like a line quoted back to the reader. */
+.answer__question {
+  margin-top: var(--space-3);
+  font-weight: 700;
+}
+
+/* The answer reads like the filing, in its typeface and to its measure. */
+.answer__text {
+  max-width: var(--measure);
+  margin-top: var(--space-3);
+  font-family: var(--font-reading);
+  font-size: var(--text-reading);
+  line-height: 1.7;
+  overflow-wrap: break-word;
+}
+
+.answer__text p + p {
+  margin-top: var(--space-3);
+}
+
+/* A [1] in the answer: sans and bold, so it reads as a reference, not as text. */
+.answer__marker {
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.answer__sources {
+  margin-top: var(--space-6);
+  padding-bottom: var(--space-2);
+  border-bottom: var(--rule-light);
+  font-size: var(--text-small);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Who wrote the answer, and what to check: small, but always there. */
+.answer__caution {
+  max-width: var(--measure);
+  margin-top: var(--space-4);
+  font-size: var(--text-small);
+  color: var(--ink-muted);
+}
+
+.answer__none {
+  max-width: var(--measure);
+  margin-top: var(--space-3);
+  font-family: var(--font-reading);
+  font-size: var(--text-reading);
+  line-height: 1.7;
+}
+
+.answer__closest {
+  margin-top: var(--space-4);
 }
 
 .found {
@@ -830,6 +910,20 @@ a:hover {
 /* Numbered in the margin, like the paragraphs of the text below. */
 .found__item::before {
   content: counter(found) '.' / '';
+  position: absolute;
+  left: 0;
+  top: var(--space-3);
+  font-weight: 700;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A source keeps the number the answer gave it, so it is written out, not counted. */
+.found__item--numbered::before {
+  content: none;
+}
+
+.found__number {
   position: absolute;
   left: 0;
   top: var(--space-3);

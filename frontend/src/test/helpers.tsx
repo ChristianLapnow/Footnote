@@ -12,8 +12,8 @@ export function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
-/** What a test route answers with: a JSON body, or a function for anything else. */
-type Answer = object | (() => Response)
+/** What a test route answers with: a JSON body, or a function for anything else (a late answer, say). */
+type Answer = object | (() => Response | Promise<Response>)
 
 /**
  * Replace fetch with a fake API. Routes are written as "METHOD /path":

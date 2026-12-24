@@ -11,7 +11,7 @@ import {
   type Row,
 } from '../blocks'
 import type { FilingDetail, Section, SectionSummary } from '../types'
-import { PassageSearch } from './PassageSearch'
+import { AskFiling } from './AskFiling'
 
 /**
  * A processed filing: the list of its sections beside the text of one of them.
@@ -20,8 +20,9 @@ import { PassageSearch } from './PassageSearch'
  * section can be shared and the browser's Back button works. A link to one
  * passage adds its id (?section=13&passage=103): the page goes to that passage.
  *
- * Above the text is a box for asking a question. The passages found for it
- * are listed there and marked in the text.
+ * Above the text is a box for asking a question. The answer is shown there,
+ * and the passages it cites are marked in the text. Where the API has no
+ * model to write answers (`can_ask` is false), a line says so instead.
  */
 export function FilingReader({ filing }: { filing: FilingDetail }) {
   const [searchParams] = useSearchParams()
@@ -29,7 +30,7 @@ export function FilingReader({ filing }: { filing: FilingDetail }) {
   const listId = useId() // ties the "Sections" button to the list it opens
   // On a narrow screen the list is folded away until the reader asks for it.
   const [listOpen, setListOpen] = useState(false)
-  // The passages found for the reader's question, to be marked in the text.
+  // The passages an answer cites, or a search found, to be marked in the text.
   const [found, setFound] = useState<number[]>([])
   // Changes on every visit, including a second click on the same link.
   const visit = useLocation().key
@@ -54,7 +55,11 @@ export function FilingReader({ filing }: { filing: FilingDetail }) {
 
   return (
     <>
-      <PassageSearch filingId={filing.id} onFound={setFound} />
+      {filing.can_ask ? (
+        <AskFiling filingId={filing.id} onFound={setFound} />
+      ) : (
+        <p className="notice ask ask--closed">Asking questions is available in the local demo.</p>
+      )}
       <div className="reader">
         <nav className="sections" aria-label="Sections of this filing">
           {/* Shown on narrow screens only, where it stays at the top while the text scrolls. */}

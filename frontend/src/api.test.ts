@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { getCompany, getHealth, getSection, searchFiling, startIngest } from './api'
+import { askFiling, getCompany, getHealth, getSection, searchFiling, startIngest } from './api'
 import { jsonResponse, mockApi, requestsMade } from './test/helpers'
 
 test('getHealth requests /health on the API and returns the parsed body', async () => {
@@ -60,4 +60,18 @@ test('searchFiling sends the question, encoded, to the filing it is about', asyn
   expect(requestsMade(fetchMock)).toEqual([
     'GET /filings/7/search?q=What%20are%20the%20risks%20%26%20costs%3F',
   ])
+})
+
+test('askFiling posts the question as JSON to the filing it is about', async () => {
+  const fetchMock = mockApi({})
+
+  await askFiling(7, 'What are the risks & costs?').catch(() => {})
+
+  // A question can be long and is the reader's own words, so it travels in
+  // the body, where it is neither logged with the address nor cut short.
+  const [url, init] = fetchMock.mock.calls[0]
+  expect(url).toBe('http://api.test/filings/7/ask')
+  expect(init?.method).toBe('POST')
+  expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json')
+  expect(JSON.parse(String(init?.body))).toEqual({ question: 'What are the risks & costs?' })
 })

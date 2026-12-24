@@ -1,6 +1,6 @@
 // Example API responses shared by the page tests.
 
-import type { Company, FilingDetail, SearchResponse, Section } from '../types'
+import type { AskResponse, Company, FilingDetail, SearchResponse, Section } from '../types'
 
 export const APPLE: Company = {
   cik: 320193,
@@ -38,6 +38,7 @@ export const READY_FILING: FilingDetail = {
     { id: 12, position: 1, item: 'Item 1', title: 'Business' },
     { id: 13, position: 2, item: 'Item 1A', title: 'Risk Factors' },
   ],
+  can_ask: true,
 }
 
 export const LISTED_FILING: FilingDetail = { ...READY_FILING, status: 'listed', sections: [] }
@@ -82,4 +83,37 @@ export const FOUND_PASSAGES: SearchResponse = {
       score: 0.42,
     },
   ],
+}
+
+/** A written answer to "Will demand fall?". Its last marker, [3], has no citation behind it. */
+export const ANSWER: AskResponse = {
+  question: 'Will demand fall?',
+  answered: true,
+  answer: 'Demand for phones may fall [1]. Services are sold as well [2]. Nothing says when [3].',
+  citations: [
+    {
+      number: 1,
+      passage_id: 103,
+      section_id: 13,
+      section_item: 'Item 1A',
+      section_title: 'Risk Factors',
+      text: 'Demand for phones may fall.',
+    },
+    {
+      number: 2,
+      passage_id: 101,
+      section_id: 12,
+      section_item: 'Item 1',
+      section_title: 'Business',
+      text: 'The Company designs phones.\nIt also sells services.',
+    },
+  ],
+}
+
+/** What the API sends when the filing does not answer the question. */
+export const NO_ANSWER: AskResponse = {
+  question: 'Will demand fall?',
+  answered: false,
+  answer: 'This filing does not appear to answer that question.',
+  citations: [],
 }
