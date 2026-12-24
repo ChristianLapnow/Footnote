@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.companies import readable_name
-from app.compare import ComparedRisk, Line, Risk, compare_risks, section_lines
+from app.compare import ComparedRisk, Line, Risk, by_size, compare_risks, section_lines
 from app.db import DbSession
 from app.models import Company, Filing, FilingStatus, Passage, Section
 from app.schemas import (
@@ -93,6 +93,9 @@ def _risk_out(risk: ComparedRisk, older_section: int, newer_section: int) -> Com
         older=_text_out(risk.older, older_section),
         newer=_text_out(risk.newer, newer_section),
         changes=[RiskChange(**asdict(change)) for change in risk.changes],
+        change_share=risk.change_share,
+        words_added=risk.words_added,
+        words_removed=risk.words_removed,
     )
 
 
@@ -136,9 +139,10 @@ def compare_risk_factors(
     older_section, older_lines = _risk_factors(db, earlier)
     newer_section, newer_lines = _risk_factors(db, later)
 
-    risks = compare_risks(older_lines, newer_lines)
+    # Biggest changes first: see by_size for why.
+    risks = by_size(compare_risks(older_lines, newer_lines))
     company = db.get_one(Company, earlier.company_id)
-    counts = {status: 0 for status in ("added", "removed", "changed", "unchanged")}
+    counts = {status: 0 for status in ("added", "removed", "changed", "minor", "unchanged")}
     for risk in risks:
         counts[risk.status] += 1
     return RiskFactorsComparison(

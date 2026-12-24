@@ -103,12 +103,27 @@ class Change:
 
 @dataclass(frozen=True)
 class ComparedRisk:
-    status: str  # "added", "removed", "changed" or "unchanged"
+    status: str  # "added", "removed", "changed", "minor" or "unchanged"
     heading: str  # the newer heading, or the older one for a removed risk
     similarity: float  # 1.0 for unchanged, 0.0 for added and removed
     older: Risk | None
     newer: Risk | None
-    changes: list[Change]  # only for "changed"
+    changes: list[Change]  # only for "changed" and "minor"
+    # How much changed. The share is the words added and removed, out of all
+    # the words of the two texts together: 1.0 for a risk that is new or gone.
+    words_added: int = 0
+    words_removed: int = 0
+    change_share: float = 0.0
+
+
+# A changed risk is a "minor" edit when both hold: less than this share of its
+# wording changed, and no more than this many words were added or removed.
+# The share alone is not enough: in a risk of 3,000 words, 3% is a whole new
+# paragraph, which is news and not a wording edit. Chosen by reading United
+# Airlines' 2023 and 2025 reports: the risks under both limits had a phrase
+# swapped or a clause dropped, and the ones just over had a sentence added.
+MINOR_SHARE = 0.05
+MINOR_WORDS = 40
 
 
 # --- Step 1: lines ----------------------------------------------------------
@@ -453,9 +468,7 @@ def compare_risks(older_lines: Sequence[Line], newer_lines: Sequence[Line]) -> l
             continue
         holder = _holder_of(old, newer)
         left_over.setdefault(stands_after, []).append(
-            ComparedRisk("removed", old.risk.heading, 0.0, old.risk, None, [])
-            if holder is None
-            else _matched(old, holder)
+            _alone("removed", old.risk) if holder is None else _matched(old, holder)
         )
 
     compared = list(left_over.get(-1, []))
@@ -465,7 +478,7 @@ def compare_risks(older_lines: Sequence[Line], newer_lines: Sequence[Line]) -> l
         elif (holder := _holder_of(new, older)) is not None:
             compared.append(_matched(holder, new))
         else:
-            compared.append(ComparedRisk("added", new.risk.heading, 0.0, None, new.risk, []))
+            compared.append(_alone("added", new.risk))
         compared.extend(left_over.get(new_index, []))
     return compared
 
@@ -488,7 +501,50 @@ def _matched(old: _Prepared, new: _Prepared) -> ComparedRisk:
     # unchanged. Three decimals is as much as means anything.
     similarity = min(round(_overlap(old.text_runs, new.text_runs), 3), 0.999)
     changes = word_changes(old.risk.text, new.risk.text)
-    return ComparedRisk("changed", new.risk.heading, similarity, old.risk, new.risk, changes)
+    added = sum(len(change.text.split()) for change in changes if change.op == "added")
+    removed = sum(len(change.text.split()) for change in changes if change.op == "removed")
+    both_texts = len(old.risk.text.split()) + len(new.risk.text.split())
+    share = round((added + removed) / both_texts, 3)
+    minor = share < MINOR_SHARE and added + removed <= MINOR_WORDS
+    return ComparedRisk(
+        "minor" if minor else "changed",
+        new.risk.heading,
+        similarity,
+        old.risk,
+        new.risk,
+        changes,
+        words_added=added,
+        words_removed=removed,
+        change_share=share,
+    )
+
+
+def _alone(status: str, risk: Risk) -> ComparedRisk:
+    """A risk that only one report has: "added" (newer only) or "removed" (older only)."""
+    words = len(risk.text.split())
+    if status == "added":
+        return ComparedRisk(
+            "added", risk.heading, 0.0, None, risk, [], words_added=words, change_share=1.0
+        )
+    return ComparedRisk(
+        "removed", risk.heading, 0.0, risk, None, [], words_removed=words, change_share=1.0
+    )
+
+
+# The order risks are shown in: what changed, then minor edits, then the rest.
+_GROUP = {"added": 0, "removed": 0, "changed": 0, "minor": 1, "unchanged": 2}
+
+
+def by_size(compared: Sequence[ComparedRisk]) -> list[ComparedRisk]:
+    """The compared risks with the biggest changes first.
+
+    Most risks change a little every year, so "changed" alone tells a reader
+    little. Sorted by how much of the wording changed, the risks that were
+    rewritten, added or dropped come first; small wording edits follow as a
+    group of their own, and unchanged risks come last. Risks that changed
+    equally stay in the order of the report.
+    """
+    return sorted(compared, key=lambda risk: (_GROUP[risk.status], -risk.change_share))
 
 
 # A word together with the space or line break after it, so that putting the
@@ -504,9 +560,16 @@ def word_changes(older: str, newer: str) -> list[Change]:
     """
     old_words = WORD_AND_SPACE.findall(older)
     new_words = WORD_AND_SPACE.findall(newer)
+    # Words are compared without the space or line break after them: a word
+    # that ends a paragraph in one report and not in the other is the same word.
     # autojunk is a shortcut that ignores very common words in long texts. It
     # makes the result worse here, and these texts are short enough without it.
-    opcodes = SequenceMatcher(None, old_words, new_words, autojunk=False).get_opcodes()
+    opcodes = SequenceMatcher(
+        None,
+        [word.rstrip() for word in old_words],
+        [word.rstrip() for word in new_words],
+        autojunk=False,
+    ).get_opcodes()
 
     removed: list[str] = []
     added: list[str] = []
@@ -520,12 +583,30 @@ def word_changes(older: str, newer: str) -> list[Change]:
         removed.clear()
         added.clear()
 
+    def same(text: str) -> None:
+        flush()
+        if changes and changes[-1].op == "same":
+            changes[-1] = Change("same", changes[-1].text + text)
+        else:
+            changes.append(Change("same", text))
+
     for position, (op, old_from, old_to, new_from, new_to) in enumerate(opcodes):
         between_changes = 0 < position < len(opcodes) - 1
         too_short_to_keep = old_to - old_from < SHORTEST_KEPT_RUN_WORDS
         if op == "equal" and not (between_changes and too_short_to_keep):
-            flush()
-            changes.append(Change("same", "".join(old_words[old_from:old_to])))
+            for old_word, new_word in zip(
+                old_words[old_from:old_to], new_words[new_from:new_to], strict=True
+            ):
+                if old_word == new_word:
+                    same(old_word)
+                else:
+                    # The same word with other white space after it. The word
+                    # is kept, and only the white space is listed as changed,
+                    # so that the runs still rebuild both texts exactly.
+                    word = old_word.rstrip()
+                    same(word)
+                    removed.append(old_word[len(word) :])
+                    added.append(new_word[len(word) :])
         else:
             removed.extend(old_words[old_from:old_to])
             added.extend(new_words[new_from:new_to])

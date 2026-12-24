@@ -127,6 +127,7 @@ class ComparisonSummary(BaseModel):
     added: int
     removed: int
     changed: int
+    minor: int  # changed so little that it is listed apart: see MINOR_SHARE in compare.py
     unchanged: int
 
 
@@ -146,14 +147,21 @@ class RiskChange(BaseModel):
 
 
 class ComparedRiskOut(BaseModel):
-    status: str  # "added", "removed", "changed" or "unchanged"
+    # "added", "removed", "changed", "minor" (a small wording edit) or "unchanged"
+    status: str
     # The newer report's heading, or the older one's for a removed risk.
     heading: str
     # The share of wording the two texts have in common: 1 for unchanged, 0 for added or removed.
     similarity: float
     older: RiskText | None  # null for an added risk
     newer: RiskText | None  # null for a removed risk
-    changes: list[RiskChange]  # from older to newer, word by word; only for "changed"
+    # From older to newer, word by word; only for "changed" and "minor".
+    changes: list[RiskChange]
+    # How much changed: the words added and removed as a share of the words of
+    # both texts together. 1 for an added or removed risk, 0 for an unchanged one.
+    change_share: float
+    words_added: int
+    words_removed: int
 
 
 class RiskFactorsComparison(BaseModel):

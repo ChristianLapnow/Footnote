@@ -1,8 +1,13 @@
 """Comparing the Risk Factors of two reports: the logic alone, with no database."""
 
+import pytest
+
 from app.compare import (
+    MINOR_SHARE,
+    MINOR_WORDS,
     ComparedRisk,
     Line,
+    by_size,
     compare_risks,
     section_lines,
     split_into_risks,
@@ -173,7 +178,7 @@ def test_everything_can_change_at_once() -> None:
         ("added", TARIFFS[0]),
         ("unchanged", RETAILERS[0]),
         ("removed", FACTORY[0]),  # it followed the risk about retailers, so it still does
-        ("changed", STEEL[0]),
+        ("minor", STEEL[0]),  # two words of fifty: a wording edit
         ("added", CYBER[0]),
     ]
 
@@ -305,7 +310,10 @@ def test_a_paragraph_taken_for_a_heading_in_one_report_only_is_not_a_new_risk() 
         lines(INTRO, *STEEL, short, after, *RETAILERS),
     )
 
-    assert statuses(compared) == ["changed", "unchanged"]
+    assert statuses(compared) == [
+        "minor",
+        "unchanged",
+    ]  # eight words dropped: a small edit, and not a new risk
     assert compared[0].heading == STEEL[0]
     assert compared[0].newer is not None and after in compared[0].newer.text
 
@@ -357,7 +365,7 @@ def test_a_changed_risk_carries_its_word_changes_and_they_rebuild_its_texts() ->
 
     changed = compare_risks(section(STEEL, RETAILERS), section(edited, RETAILERS))[0]
 
-    assert changed.status == "changed"
+    assert changed.status == "minor"  # small, but its changes are listed all the same
     assert changed.older is not None and changed.newer is not None
     rebuilt_older = "".join(c.text for c in changed.changes if c.op != "added")
     rebuilt_newer = "".join(c.text for c in changed.changes if c.op != "removed")
@@ -380,3 +388,98 @@ def test_empty_sections_compare_to_nothing() -> None:
     assert compare_risks([], []) == []
     assert set(statuses(compare_risks([], section(STEEL, RETAILERS)))) == {"added"}
     assert set(statuses(compare_risks(section(STEEL, RETAILERS), []))) == {"removed"}
+
+
+# --- How much a risk changed, and the order to show risks in -----------------
+
+LONG_BODY = " ".join(
+    f"Sentence {number} of this long risk says something plain about suppliers and prices."
+    for number in range(40)
+)
+SUPPLIERS = ("Suppliers may raise prices.", LONG_BODY)
+EDITED_RETAILERS = (RETAILERS[0], RETAILERS[1].replace("for months", "for at least a year"))
+
+
+def test_a_changed_risk_says_how_many_words_came_and_went() -> None:
+    [_, risk] = compare_risks(section(STEEL, RETAILERS), section(STEEL, EDITED_RETAILERS))
+
+    assert risk.words_removed == 1  # "months."
+    assert risk.words_added == 4  # "at least a year."
+    # 5 words touched, out of the 38 and 41 words of the two texts together.
+    assert risk.change_share == pytest.approx(5 / 79, abs=0.001)
+
+
+def test_added_and_removed_risks_count_as_changed_in_full() -> None:
+    compared = compare_risks(section(STEEL, FACTORY), section(STEEL, CYBER))
+    by_status = {risk.status: risk for risk in compared}
+
+    assert by_status["added"].change_share == 1.0
+    assert by_status["added"].words_added == len(" ".join(CYBER).split())
+    assert by_status["added"].words_removed == 0
+    assert by_status["removed"].change_share == 1.0
+    assert by_status["removed"].words_removed == len(" ".join(FACTORY).split())
+    assert by_status["unchanged"].change_share == 0.0
+
+
+def test_a_few_words_edited_in_a_long_risk_is_a_minor_edit() -> None:
+    edited = (SUPPLIERS[0], LONG_BODY.replace("Sentence 7 ", "Line 7 "))
+
+    [_, risk] = compare_risks(section(RETAILERS, SUPPLIERS), section(RETAILERS, edited))
+
+    assert risk.status == "minor"
+    assert 0 < risk.change_share < MINOR_SHARE
+    assert risk.changes  # a minor edit still shows what was edited
+
+
+def test_a_whole_new_paragraph_is_not_a_minor_edit_however_long_the_risk() -> None:
+    extra = " ".join(f"word{number}" for number in range(MINOR_WORDS + 5)) + "."
+    huge = " ".join([LONG_BODY] * 4)
+    older = section(RETAILERS, (SUPPLIERS[0], huge))
+    newer = section(RETAILERS, (SUPPLIERS[0], f"{huge} {extra}"))
+
+    [_, risk] = compare_risks(older, newer)
+
+    assert risk.change_share < MINOR_SHARE  # a small share of a very long risk
+    assert risk.status == "changed"  # but too many words to call a wording edit
+
+
+def test_a_small_edit_to_a_short_risk_is_not_minor() -> None:
+    # Five words is little, but it is over 5% of a risk this short.
+    compared = compare_risks(section(STEEL, RETAILERS), section(STEEL, EDITED_RETAILERS))
+
+    assert statuses(compared) == ["unchanged", "changed"]
+
+
+def test_risks_are_shown_biggest_change_first_then_minor_edits_then_unchanged() -> None:
+    slightly = (SUPPLIERS[0], LONG_BODY.replace("Sentence 7 ", "Line 7 "))
+    rewritten = (TARIFFS[0], TARIFFS[1].replace("heavily", "at twice the rate of last year"))
+    older = section(STEEL, SUPPLIERS, TARIFFS, FACTORY, RETAILERS)
+    newer = section(STEEL, slightly, rewritten, RETAILERS, CYBER)
+
+    shown = by_size(compare_risks(older, newer))
+
+    assert statuses(shown)[-3:] == ["minor", "unchanged", "unchanged"]
+    first = shown[:-3]
+    assert {risk.status for risk in first} == {"added", "removed", "changed"}
+    assert [risk.change_share for risk in first] == sorted(
+        (risk.change_share for risk in first), reverse=True
+    )
+    assert first[-1].status == "changed"  # a rewrite is less than a whole risk coming or going
+
+
+def test_risks_that_changed_equally_keep_the_order_of_the_report() -> None:
+    compared = compare_risks(section(STEEL, FACTORY, RETAILERS), section(STEEL, FACTORY, RETAILERS))
+
+    assert by_size(compared) == compared
+
+
+def test_a_word_followed_by_a_line_break_in_one_text_only_is_not_a_changed_word() -> None:
+    older = "We may lose business.\nA dropped paragraph about pilots stood here."
+    newer = "We may lose business. "
+
+    changes = word_changes(older, newer)
+
+    # "business." is in both, so it is not listed as removed and added again.
+    assert sum("business." in change.text for change in changes if change.op != "same") == 0
+    assert "".join(c.text for c in changes if c.op != "added") == older
+    assert "".join(c.text for c in changes if c.op != "removed") == newer

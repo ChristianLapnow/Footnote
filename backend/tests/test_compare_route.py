@@ -127,12 +127,12 @@ def test_two_reports_are_compared_risk_by_risk(client: TestClient, filings: dict
 
     assert body["company_name"] == "Example Corp"
     assert body["company_tickers"] == ["EXMP"]
-    assert body["summary"] == {"added": 1, "removed": 1, "changed": 1, "unchanged": 1}
-    # In the newer report's order; the removed risk stands where it stood, after "retailers".
+    assert body["summary"] == {"added": 1, "removed": 1, "changed": 1, "minor": 0, "unchanged": 1}
+    # Biggest change first: a risk that came or went, then the reworded one.
     assert [(risk["status"], risk["heading"]) for risk in body["risks"]] == [
         ("added", CYBER[0]),
-        ("changed", RETAILERS[0]),
         ("removed", FACTORY[0]),
+        ("changed", RETAILERS[0]),
         ("unchanged", STEEL[0]),
     ]
 
@@ -154,7 +154,7 @@ def test_the_report_for_the_earlier_year_is_the_older_one_whichever_way_round_it
 def test_each_kind_of_risk_has_the_texts_and_changes_that_belong_to_it(
     client: TestClient, filings: dict[str, int]
 ) -> None:
-    added, changed, removed, unchanged = compare(client, filings["2023"], filings["2025"])["risks"]
+    added, removed, changed, unchanged = compare(client, filings["2023"], filings["2025"])["risks"]
 
     assert added["older"] is None
     assert added["newer"]["text"] == "\n".join(CYBER)
@@ -200,7 +200,7 @@ def test_two_reports_with_the_same_risk_factors_have_only_unchanged_risks(
 ) -> None:
     body = compare(client, filings["2023"], filings["2023-again"])
 
-    assert body["summary"] == {"added": 0, "removed": 0, "changed": 0, "unchanged": 3}
+    assert body["summary"] == {"added": 0, "removed": 0, "changed": 0, "minor": 0, "unchanged": 3}
     assert {risk["status"] for risk in body["risks"]} == {"unchanged"}
     # The same period, so the one filed first is the older.
     assert body["older"]["filing_id"] == filings["2023"]
@@ -288,3 +288,23 @@ def test_an_id_too_large_for_the_database_is_rejected_not_crashed_on(client: Tes
     response = client.get("/compare/risk-factors", params={"older": 3_000_000_000, "newer": 1})
 
     assert response.status_code == 422
+
+
+def test_each_risk_says_how_much_it_changed_and_the_biggest_changes_come_first(
+    client: TestClient, filings: dict[str, int]
+) -> None:
+    body = compare(client, filings["2023"], filings["2025"])
+
+    assert set(body["summary"]) == {"added", "removed", "changed", "minor", "unchanged"}
+    assert sum(body["summary"].values()) == len(body["risks"])
+    group = {"added": 0, "removed": 0, "changed": 0, "minor": 1, "unchanged": 2}
+    order = [(group[risk["status"]], -risk["change_share"]) for risk in body["risks"]]
+    assert order == sorted(order)
+    for risk in body["risks"]:
+        if risk["status"] in ("added", "removed"):
+            assert risk["change_share"] == 1
+            assert risk["words_added"] + risk["words_removed"] > 0
+        elif risk["status"] == "unchanged":
+            assert (risk["change_share"], risk["words_added"], risk["words_removed"]) == (0, 0, 0)
+        else:
+            assert 0 < risk["change_share"] < 1
