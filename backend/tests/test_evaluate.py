@@ -309,6 +309,17 @@ def test_words_are_found_whatever_their_case_and_inside_longer_words() -> None:
     assert not mentions("anything at all", "")
 
 
+def test_a_wording_must_start_where_a_word_starts() -> None:
+    # Otherwise an answer passes on words that have nothing to do with the point.
+    assert not mentions("in collaboration with partners", "labor")
+    assert not mentions("on our websites", "ebs")
+    assert not mentions("free coffee", "fee")
+    # The start of a word is enough, so a stem still finds every ending.
+    assert mentions("strong competitors", "compet")
+    assert mentions("the BrokerTec and EBS platforms", "ebs")
+    assert mentions("non-union staff", "union")
+
+
 def fact(name: str, *wordings: str) -> Fact:
     return Fact(name, wordings)
 

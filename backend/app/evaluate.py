@@ -29,7 +29,8 @@ companies first (`python -m app.seed`).
 up and searches through the API, but it has the questions answered by calling
 the app's own answering code in this process. Answering in-process does not go
 through the site, so development runs do not use up the public daily limit on
-questions. Nothing is stored either way.
+questions, and stores nothing. (--ask does go through the site: each question
+it asks is recorded there and counts towards the day's limit.)
 
     python -m app.evaluate                    score the search
     python -m app.evaluate --limit 10         look at the first 10 passages, not 5
@@ -318,7 +319,12 @@ def mentions(text: str, wording: str) -> bool:
 
     A wording that starts or ends with a digit must not run on into more of the
     same number: "33" is not in "2,033", in "330" or in "33.5", and "80" is not
-    in "1.80". Words are matched as they stand, so "union" is also in "unions".
+    in "1.80".
+
+    A wording that starts with a letter must start where a word starts:
+    "labor" is not in "collaboration". It may stop anywhere, so "union" is
+    also in "unions", and a stem such as "compet" finds "competition" and
+    "competitors".
     """
     wanted = normalise(wording)
     if not wanted:
@@ -326,6 +332,8 @@ def mentions(text: str, wording: str) -> bool:
     pattern = re.escape(wanted)
     if wanted[0].isdigit():
         pattern = r"(?<!\d)(?<!\d\.)" + pattern
+    elif wanted[0].isalpha():
+        pattern = r"(?<![^\W\d_])" + pattern  # not straight after another letter
     if wanted[-1].isdigit():
         pattern += r"(?!\d)(?!\.\d)"
     return re.search(pattern, normalise(text)) is not None
