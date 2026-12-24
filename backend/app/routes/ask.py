@@ -4,11 +4,11 @@ import re
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.ai import EmbeddingError
-from app.answering import AnswerError, Source, check_citations
+from app.ai import Embedder, EmbeddingError
+from app.answering import Answerer, AnswerError, Source, check_citations
 from app.config import get_settings
 from app.db import DbSession
 from app.deps import Answering, Embedding
@@ -27,7 +27,7 @@ PASSAGES_PER_QUESTION = 6
 QUESTION_LIMIT_LOCK = 7_301_001
 
 
-def record_question(db: Session, filing_id: int, question: str, limit: int) -> None:
+def record_question(db: Session, filing_id: int, question: str, limit: int) -> int:
     """Store the question, or refuse it when today's questions are used up.
 
     The lock makes questions arriving at the same moment take turns here, so
@@ -44,8 +44,10 @@ def record_question(db: Session, filing_id: int, question: str, limit: int) -> N
             f"This site answers at most {limit} {noun} a day, and today's are used up. "
             "The filing can still be read.",
         )
-    db.add(Question(filing_id=filing_id, text=question))
+    asked_now = Question(filing_id=filing_id, text=question)
+    db.add(asked_now)
     db.commit()
+    return asked_now.id
 
 
 @router.post("/filings/{filing_id}/ask")
@@ -59,8 +61,21 @@ def ask_filing(
     every passage the answer cites is one it was really given.
     """
     question = checked_question(db, filing_id, body.question)
-    record_question(db, filing_id, question, get_settings().max_questions_per_day)
+    question_id = record_question(db, filing_id, question, get_settings().max_questions_per_day)
+    try:
+        return _answer(db, embedder, answerer, filing_id, question)
+    except HTTPException:
+        # Nothing was answered, so the question is not held against the day's
+        # limit. Otherwise a model that is down would use the whole day up.
+        db.rollback()
+        db.execute(delete(Question).where(Question.id == question_id))
+        db.commit()
+        raise
 
+
+def _answer(
+    db: Session, embedder: Embedder, answerer: Answerer, filing_id: int, question: str
+) -> AskOut:
     try:
         found = find_passages(db, embedder, filing_id, question, PASSAGES_PER_QUESTION)
     except NotSearchable as error:
@@ -72,6 +87,9 @@ def ask_filing(
         Source(number, f"{passage.section_item}. {passage.section_title}".strip(". "), passage.text)
         for number, passage in enumerate(found, start=1)
     ]
+    # The model can take a minute. Ending the transaction hands the database
+    # connection back first, so slow answers cannot use up all the connections.
+    db.rollback()
     try:
         draft = answerer.answer(question, sources)
     except AnswerError as error:

@@ -124,6 +124,16 @@ _MARKER = re.compile(
 # Inside a citation: a single number, or the two ends of a range.
 _NUMBER_OR_RANGE = re.compile(rf"(\d+)(?:\s*{_RANGE_SIGN}\s*(\d+))?", re.IGNORECASE)
 
+# A lone number of four digits or more in brackets, such as [2024], is a year or
+# an amount the model put in brackets, not a passage: no question has that many.
+_BRACKETED_FIGURE = re.compile(r"\[\s*(\d{4,12})\s*\]")
+# Any bracketed number at all. Used to find the ones this code did not write.
+_BRACKETED_NUMBER = re.compile(r"\[\s*(\d+)\s*\]")
+# Stand-ins for the brackets of the citations that passed the check. They are
+# characters no filing contains, so checked citations cannot be confused with
+# anything the model wrote.
+_OPEN, _CLOSE = "\x00", "\x01"
+
 # A space left in front of a full stop or comma after a citation was removed.
 # The digit check keeps a figure written like " .5" in one piece.
 _SPACE_BEFORE_PUNCTUATION = re.compile(r"[ \t]+(?=[.,;:!?](?!\d))")
@@ -140,6 +150,11 @@ def check_citations(draft: Draft, sources: list[Source]) -> CheckedAnswer:
     the given passages is dropped. If that leaves no citation at all, nothing in
     the answer can be checked against the filing, and the reader gets the fixed
     "not found" sentence and not an unsupported claim.
+
+    Two things are not citations and are kept as text in round brackets: a
+    bracketed year or amount such as [2024], and a marker that only appears
+    once another has been taken out ("[[9]1]" would otherwise become "[1]", a
+    citation nobody wrote and nobody checked).
     """
     not_found = CheckedAnswer(answered=False, text=NOT_FOUND_ANSWER, cited=[])
     if not draft.answered:
@@ -149,6 +164,9 @@ def check_citations(draft: Draft, sources: list[Source]) -> CheckedAnswer:
     cited: list[int] = []
 
     def rewrite(marker: re.Match[str]) -> str:
+        figure = _BRACKETED_FIGURE.fullmatch(marker.group(0))
+        if figure and _as_number(figure.group(1)) not in retrieved:
+            return f"({figure.group(1)})"
         kept: list[int] = []
         for first, last in _NUMBER_OR_RANGE.findall(marker.group(1)):
             low, high = sorted((_as_number(first), _as_number(last or first)))
@@ -160,9 +178,12 @@ def check_citations(draft: Draft, sources: list[Source]) -> CheckedAnswer:
         for number in kept:
             if number not in cited:
                 cited.append(number)
-        return "".join(f"[{number}]" for number in kept)
+        return "".join(f"{_OPEN}{number}{_CLOSE}" for number in kept)
 
-    text = _MARKER.sub(rewrite, draft.text)
+    text = _MARKER.sub(rewrite, draft.text.replace(_OPEN, "").replace(_CLOSE, ""))
+    # Whatever still looks like a citation now was not written by the lines above.
+    text = _BRACKETED_NUMBER.sub(lambda leftover: f"({leftover.group(1)})", text)
+    text = text.replace(_OPEN, "[").replace(_CLOSE, "]")
     text = _REPEATED_SPACES.sub(" ", text)
     text = _SPACE_BEFORE_PUNCTUATION.sub("", text)
     text = _SPACES_AT_LINE_END.sub("", text).strip()

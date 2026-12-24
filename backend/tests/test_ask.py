@@ -343,3 +343,54 @@ def test_questions_older_than_a_day_do_not_count(
     db.commit()
 
     assert ask(client, filing_id).status_code == 200
+
+
+def test_a_question_that_could_not_be_answered_is_given_back_to_the_daily_limit(
+    client: TestClient, filing_id: int, db: Session
+) -> None:
+    use(ScriptedAnswerer(error=AnswerError("Ollama could not be reached.")))
+
+    assert ask(client, filing_id).status_code == 502
+
+    assert questions_stored(db) == 0
+
+
+def test_a_filing_that_cannot_be_searched_does_not_use_up_a_question(
+    client: TestClient, filing_id: int, db: Session
+) -> None:
+    use(ScriptedAnswerer())
+    db.execute(update(Passage).values(embedding_model="another-model"))
+    db.commit()
+
+    assert ask(client, filing_id).status_code == 409
+
+    assert questions_stored(db) == 0
+
+
+def test_the_database_is_let_go_of_while_the_model_writes(
+    client: TestClient, filing_id: int
+) -> None:
+    """A model can take a minute. Holding a database connection that long would starve the site."""
+    from app.db import engine
+
+    held: list[int] = []
+
+    class Watching(ScriptedAnswerer):
+        def answer(self, question: str, sources: list[Source]) -> Draft:
+            held.append(engine.pool.checkedout())  # type: ignore[attr-defined]
+            return super().answer(question, sources)
+
+    use(Watching())
+
+    ask(client, filing_id)
+
+    assert held == [0]
+
+
+def test_a_mistyped_provider_counts_as_off(
+    client: TestClient, filing_id: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_settings(), "answer_provider", "of")
+
+    assert client.get(f"/filings/{filing_id}").json()["can_ask"] is False
+    assert ask(client, filing_id).json()["detail"] == ANSWERS_OFF_MESSAGE

@@ -59,8 +59,12 @@ class Settings(BaseSettings):
 
     @property
     def answers_enabled(self) -> bool:
-        """Whether this server answers questions at all."""
-        return self.answer_provider.strip().lower() != "off"
+        """Whether this server answers questions at all.
+
+        Only a provider that exists counts. A mistyped name is treated as
+        "off", so a slip in the settings can never offer a box that fails.
+        """
+        return self.answer_provider.strip().lower() in ("ollama", "fake")
 
     @property
     def cors_origin_list(self) -> list[str]:

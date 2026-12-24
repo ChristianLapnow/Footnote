@@ -1,6 +1,7 @@
 """Answering a question from retrieved passages, and checking the citations in the answer."""
 
 import json
+import re
 from typing import Any
 
 import httpx2
@@ -203,6 +204,35 @@ def test_square_brackets_that_are_not_citations_are_left_alone() -> None:
     draft = Draft(answered=True, text='The filing says "[the] supplier" matters [1].')
 
     assert check_citations(draft, SOURCES).text == 'The filing says "[the] supplier" matters [1].'
+
+
+def test_a_year_in_square_brackets_is_kept_and_is_not_a_citation() -> None:
+    draft = Draft(answered=True, text="Revenue rose in fiscal [2024] to $5 billion [3].")
+
+    checked = check_citations(draft, SOURCES)
+
+    assert checked.text == "Revenue rose in fiscal (2024) to $5 billion [3]."
+    assert checked.cited == [3]
+
+
+def test_removing_a_citation_cannot_put_two_halves_together_into_a_new_one() -> None:
+    # Taking [9] out of "[[9]1]" would leave "[1]": a citation nobody wrote or checked.
+    draft = Draft(answered=True, text="Sales rose [3]. Odd [[9]1] text.")
+
+    checked = check_citations(draft, SOURCES)
+
+    assert checked.cited == [3]
+    assert "[1]" not in checked.text
+    assert "[3]" in checked.text
+
+
+def test_every_marker_left_in_the_text_is_a_passage_that_was_cited() -> None:
+    draft = Draft(answered=True, text="A [2]. B [[9]" + "7" * 5000 + "]. C [[8][8]3].")
+
+    checked = check_citations(draft, SOURCES)
+
+    assert [int(n) for n in re.findall(r"\[(\d+)\]", checked.text)] == [2]
+    assert checked.cited == [2]
 
 
 def test_source_numbers_need_not_start_at_one_or_be_consecutive() -> None:
