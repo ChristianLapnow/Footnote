@@ -78,6 +78,12 @@ export function CompanyPage() {
               </li>
             ))}
           </ul>
+          {/* Comparing takes two annual reports. Quarterly ones carry no full Risk Factors. */}
+          {company.filings.filter((filing) => filing.form_type === '10-K').length >= 2 && (
+            <p className="company__compare">
+              <Link to={`/company/${symbol}/compare`}>Compare Risk Factors between years</Link>
+            </p>
+          )}
           <p className="company__note">
             The first time anyone opens a report, it is fetched from the SEC and split into
             sections. That takes up to a minute; after that it opens at once.

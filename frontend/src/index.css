@@ -1107,3 +1107,277 @@ a:hover {
     margin: 0 calc(-1 * var(--space-4));
   }
 }
+
+/* ---------- Compare: the Risk Factors of two annual reports ---------- */
+
+.company__compare {
+  margin-top: var(--space-6);
+  font-weight: 700;
+}
+
+.compare__empty {
+  margin-top: var(--space-8);
+}
+
+.compare__lede {
+  max-width: 60ch;
+  margin-top: var(--space-4);
+  color: var(--ink-muted);
+}
+
+/* The two choices and the button on one line, the button level with the boxes. */
+.compare__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4);
+  margin-top: var(--space-8);
+  padding-bottom: var(--space-8);
+  border-bottom: var(--rule-light);
+}
+
+.compare__label {
+  display: block;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-small);
+  font-weight: 700;
+}
+
+.compare__select {
+  min-width: 16rem;
+  max-width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+}
+
+.compare__notice {
+  margin-top: var(--space-6);
+}
+
+.compare__result {
+  margin-top: var(--space-8);
+}
+
+.compare__heading {
+  font-size: var(--text-large);
+  font-weight: 700;
+}
+
+/* Focus is moved here when a result arrives. The reader did not tab to it, so no ring. */
+.compare__heading:focus {
+  outline: none;
+}
+
+.compare__summary {
+  margin-top: var(--space-2);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.compare__caution {
+  max-width: 68ch;
+  margin-top: var(--space-2);
+  font-size: var(--text-small);
+  color: var(--ink-muted);
+}
+
+.compare__identical {
+  margin-top: var(--space-6);
+  font-size: var(--text-large);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.compare__none {
+  margin-top: var(--space-6);
+}
+
+.compare__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: var(--space-6) 0 0;
+  padding: 0 0 var(--space-3);
+  border: 0;
+  border-bottom: var(--rule-heavy);
+}
+
+/* A legend ignores flex layout, so it is floated to sit on the line with the boxes. */
+.compare__legend {
+  float: left;
+  padding: 0;
+  font-size: var(--text-small);
+  font-weight: 700;
+}
+
+.compare__filter {
+  font-size: var(--text-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.compare__filter input {
+  accent-color: var(--blue);
+}
+
+/* Set like the register of filings: a hairline under every risk. */
+.risks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.risk {
+  padding: var(--space-6) 0;
+  border-bottom: var(--rule-light);
+}
+
+/*
+  The kind of difference, in words inside a box. The box's line differs with
+  the kind (solid, heavy, dashed, hairline) so it reads without colour.
+*/
+.risk__status {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.risk__status--added {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--on-blue);
+}
+
+.risk__status--removed {
+  border-style: dashed;
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.risk__status--changed {
+  border-width: 2px;
+}
+
+.risk__status--unchanged {
+  border-color: var(--hairline);
+  color: var(--ink-muted);
+}
+
+.risk__heading {
+  max-width: var(--measure);
+  margin-top: var(--space-2);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+
+/* Earlier year on the left, later on the right, as two columns of one page. */
+.risk__sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-8);
+  margin-top: var(--space-4);
+}
+
+.risk__same {
+  max-width: var(--measure);
+  margin-top: var(--space-4);
+}
+
+.risk__year {
+  margin: 0 0 var(--space-2);
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--text-small);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* The filing's own words, so the reading serif. Its line breaks are paragraphs. */
+.risk__text {
+  font-family: var(--font-reading);
+  font-size: var(--text-base);
+  line-height: 1.65;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+
+/* Words that left: struck through, and in red. The line is what carries the meaning. */
+.risk__text del {
+  color: var(--danger);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+/* Words that arrived: underlined twice and tinted, so they stand out in black and white too. */
+.risk__text ins {
+  background: var(--tint);
+  color: var(--blue-strong);
+  text-decoration: underline double;
+  text-underline-offset: 0.18em;
+}
+
+.risk__absent {
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+.risk__source {
+  margin-top: var(--space-2);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.risk__sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-6);
+}
+
+.risk__more {
+  margin-top: var(--space-3);
+  font-size: var(--text-small);
+}
+
+.risk__more-note {
+  font-weight: 700;
+}
+
+/* A button that reads as a link: it changes the page, it does not go anywhere. */
+.risk__toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* On a narrow screen the two years go one above the other, earlier first. */
+@media (max-width: 52rem) {
+  .risk__sides {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .compare__select {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .compare__field {
+    flex: 1 1 14rem;
+  }
+}

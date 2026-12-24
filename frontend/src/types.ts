@@ -91,3 +91,46 @@ export interface AskResponse {
   answer: string // text with [n] markers; when not answered, a sentence saying so
   citations: Citation[]
 }
+
+/** How one risk differs between two annual reports of the same company. */
+export type RiskStatus = 'added' | 'removed' | 'changed' | 'unchanged'
+
+/** One of the two reports in a comparison, and where its Risk Factors section is. */
+export interface ComparedReport {
+  filing_id: number
+  period_end: string | null
+  filing_date: string
+  section_id: number
+}
+
+/** A risk as one report words it, with what is needed to open it in the reader. */
+export interface RiskSide {
+  passage_id: number
+  section_id: number
+  text: string // lines joined by "\n"; the first is usually the risk's heading
+}
+
+/** A run of words that stayed, left or arrived between the older and the newer wording. */
+export interface RiskChange {
+  op: 'same' | 'removed' | 'added'
+  text: string
+}
+
+export interface ComparedRisk {
+  status: RiskStatus
+  heading: string
+  similarity: number | null // how alike the two wordings are: 1 is word for word
+  older: RiskSide | null // null for a risk that was added
+  newer: RiskSide | null // null for a risk that was removed
+  changes: RiskChange[] // older to newer, word by word; filled only for "changed"
+}
+
+/** The Risk Factors of two annual reports, set against each other. */
+export interface RiskComparison {
+  company_name: string
+  company_tickers: string[]
+  older: ComparedReport
+  newer: ComparedReport
+  summary: Record<RiskStatus, number>
+  risks: ComparedRisk[]
+}
