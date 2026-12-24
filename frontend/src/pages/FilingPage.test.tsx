@@ -47,7 +47,9 @@ test('a ready filing opens on its first numbered section', async () => {
   )
 
   expect(await screen.findByRole('heading', { name: 'Item 1. Business' })).toBeInTheDocument()
-  expect(screen.getByText('The Company designs phones.')).toBeInTheDocument()
+  // The heading comes from the filing's list of sections and is on the page
+  // before the section's text has been fetched, so wait for the text as well.
+  expect(await screen.findByText('The Company designs phones.')).toBeInTheDocument()
   expect(screen.getByText('It also sells services.')).toBeInTheDocument()
   // Column headings stand over the figures, not over the labels.
   const headings = screen.getByRole('row', { name: 'Fiscal 2024 Fiscal 2023' })
