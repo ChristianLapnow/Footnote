@@ -282,3 +282,9 @@ def test_a_report_without_a_risk_factors_section_is_named_by_its_year(
 @pytest.mark.parametrize("params", [{}, {"older": 1}, {"older": "one", "newer": 2}])
 def test_a_missing_or_malformed_id_is_a_422(client: TestClient, params: dict[str, str]) -> None:
     assert client.get(URL, params=params).status_code == 422
+
+
+def test_an_id_too_large_for_the_database_is_rejected_not_crashed_on(client: TestClient) -> None:
+    response = client.get("/compare/risk-factors", params={"older": 3_000_000_000, "newer": 1})
+
+    assert response.status_code == 422

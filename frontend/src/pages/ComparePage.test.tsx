@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { IDENTICAL_COMPARISON, RISK_COMPARISON, UNITED } from '../test/data'
 import { jsonResponse, mockApi, renderApp, requestsMade } from '../test/helpers'
 import type { RiskComparison } from '../types'
@@ -411,4 +411,45 @@ test('a heading that is the same on both sides is printed once, above them', asy
   expect(within(added).getByRole('group', { name: '2025 report' })).toHaveTextContent(
     'It is described here.',
   )
+})
+
+test('two risks that start in the same passages are both listed, each once', async () => {
+  const sides = {
+    older: { passage_id: 9020, section_id: 567, text: 'Same words.' },
+    newer: { passage_id: 3710, section_id: 296, text: 'Same words.' },
+  }
+  const comparison = {
+    ...IDENTICAL_COMPARISON,
+    summary: { added: 0, removed: 0, changed: 0, unchanged: 2 },
+    risks: [
+      { status: 'unchanged', heading: 'First short risk.', similarity: 1, ...sides, changes: [] },
+      { status: 'unchanged', heading: 'Second short risk.', similarity: 1, ...sides, changes: [] },
+    ],
+  }
+  const complaints = vi.spyOn(console, 'error').mockImplementation(() => {})
+  mockApi({ 'GET /companies/UAL': UNITED, [COMPARE_2023_2025]: comparison })
+  renderApp('/company/UAL/compare?older=57&newer=49')
+
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Unchanged (2)' }))
+
+  expect(await findRisk('First short risk.')).toBeInTheDocument()
+  expect(await findRisk('Second short risk.')).toBeInTheDocument()
+  // React complains on the console when two rows of a list have the same key.
+  expect(complaints).not.toHaveBeenCalled()
+  complaints.mockRestore()
+})
+
+test('sections in which no risks could be told apart are not called the same', async () => {
+  const comparison = {
+    ...IDENTICAL_COMPARISON,
+    summary: { added: 0, removed: 0, changed: 0, unchanged: 0 },
+    risks: [],
+  }
+  mockApi({ 'GET /companies/UAL': UNITED, [COMPARE_2023_2025]: comparison })
+  renderApp('/company/UAL/compare?older=57&newer=49')
+
+  expect(await screen.findByText('No risks were found in these two sections.')).toBeInTheDocument()
+  expect(
+    screen.queryByText('The Risk Factors are the same in both reports.'),
+  ).not.toBeInTheDocument()
 })

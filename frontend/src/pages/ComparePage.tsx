@@ -294,7 +294,8 @@ function Result({
   const { summary } = result
   const olderYear = yearOf(result.older)
   const newerYear = yearOf(result.newer)
-  const identical = summary.added + summary.removed + summary.changed === 0
+  const empty = result.risks.length === 0
+  const identical = !empty && summary.added + summary.removed + summary.changed === 0
   const risks = result.risks.filter((risk) => shown[risk.status])
 
   return (
@@ -310,6 +311,7 @@ function Result({
         their earlier version; check the source text before relying on a difference.
       </p>
 
+      {empty && <p className="notice compare__none">No risks were found in these two sections.</p>}
       {identical && (
         <p className="notice compare__identical">The Risk Factors are the same in both reports.</p>
       )}
@@ -329,13 +331,15 @@ function Result({
       </fieldset>
 
       {risks.length === 0 ? (
-        !identical && <p className="notice compare__none">No risks of the kinds ticked above.</p>
+        !identical &&
+        !empty && <p className="notice compare__none">No risks of the kinds ticked above.</p>
       ) : (
         <ol className="risks">
           {risks.map((risk) => (
             <Risk
-              // A risk has a passage in at least one of the two reports, and no two share one.
-              key={`${risk.older?.passage_id ?? ''}-${risk.newer?.passage_id ?? ''}`}
+              // Two short risks can start in the same passage, so the passages alone do
+              // not tell rows apart. The risk's place in the whole list does.
+              key={result.risks.indexOf(risk)}
               risk={risk}
               older={result.older}
               newer={result.newer}

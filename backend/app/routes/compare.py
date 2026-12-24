@@ -96,11 +96,18 @@ def _risk_out(risk: ComparedRisk, older_section: int, newer_section: int) -> Com
     )
 
 
+# The largest id the database's integer column can hold. A larger number is
+# refused as a bad request before it reaches the database, which would fail on it.
+LARGEST_ID = 2**31 - 1
+
+
 @router.get("/compare/risk-factors")
 def compare_risk_factors(
     db: DbSession,
-    older: Annotated[int, Query(description="The id of one annual report.")],
-    newer: Annotated[int, Query(description="The id of another, of the same company.")],
+    older: Annotated[int, Query(ge=1, le=LARGEST_ID, description="The id of one annual report.")],
+    newer: Annotated[
+        int, Query(ge=1, le=LARGEST_ID, description="The id of another, of the same company.")
+    ],
 ) -> RiskFactorsComparison:
     """Which risks were added, removed or changed between two annual reports.
 
