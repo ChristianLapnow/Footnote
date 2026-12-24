@@ -1224,6 +1224,14 @@ a:hover {
   accent-color: var(--blue);
 }
 
+/* Says what order the list is in, and what counts as a minor edit. */
+.compare__order {
+  max-width: 68ch;
+  margin-top: var(--space-2);
+  font-size: var(--text-small);
+  color: var(--ink-muted);
+}
+
 /* Set like the register of filings: a hairline under every risk. */
 .risks {
   margin: 0;
@@ -1266,6 +1274,11 @@ a:hover {
   border-width: 2px;
 }
 
+/* A small change gets a thin dotted line: lighter than "changed", not as faint as "unchanged". */
+.risk__status--minor {
+  border-style: dotted;
+}
+
 .risk__status--unchanged {
   border-color: var(--hairline);
   color: var(--ink-muted);
@@ -1278,6 +1291,16 @@ a:hover {
   font-weight: 700;
   line-height: 1.35;
   overflow-wrap: break-word;
+}
+
+/* How much of the risk changed, in a sentence under its heading. */
+.risk__size {
+  max-width: var(--measure);
+  margin-top: var(--space-1);
+  font-size: var(--text-small);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
 }
 
 /* Earlier year on the left, later on the right, as two columns of one page. */

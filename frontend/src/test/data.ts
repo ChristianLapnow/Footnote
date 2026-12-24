@@ -151,14 +151,41 @@ export const UNITED: Company = {
   ],
 }
 
-/** United's 2023 and 2025 Risk Factors: one risk of each kind. */
+/**
+ * United's 2023 and 2025 Risk Factors: one risk of each kind, in the order the
+ * API sends them (biggest change first, then the minor edit, then unchanged).
+ * The removed risk comes before the added one on purpose: sorting by kind or
+ * by heading would swap them, so a page that re-sorts is caught.
+ */
 export const RISK_COMPARISON: RiskComparison = {
   company_name: 'United Airlines Holdings, Inc.',
   company_tickers: ['UAL'],
   older: { filing_id: 57, period_end: '2023-12-31', filing_date: '2024-02-15', section_id: 567 },
   newer: { filing_id: 49, period_end: '2025-12-31', filing_date: '2026-02-15', section_id: 296 },
-  summary: { added: 1, removed: 1, changed: 1, unchanged: 1 },
+  summary: { added: 1, removed: 1, changed: 1, minor: 1, unchanged: 1 },
   risks: [
+    {
+      status: 'removed',
+      heading: 'The pandemic reduced demand.',
+      similarity: null,
+      older: { passage_id: 9010, section_id: 567, text: 'COVID-19 cut demand for travel.' },
+      newer: null,
+      changes: [],
+      change_share: 1,
+      words_added: 0,
+      words_removed: 5,
+    },
+    {
+      status: 'added',
+      heading: 'Artificial intelligence brings new risks.',
+      similarity: null,
+      older: null,
+      newer: { passage_id: 3700, section_id: 296, text: 'Use of AI tools could cause harm.' },
+      changes: [],
+      change_share: 1,
+      words_added: 7,
+      words_removed: 0,
+    },
     {
       status: 'changed',
       heading: 'Fuel prices affect results.',
@@ -171,22 +198,25 @@ export const RISK_COMPARISON: RiskComparison = {
         { op: 'added', text: 'will ' },
         { op: 'same', text: 'hurt results.' },
       ],
+      change_share: 0.333,
+      words_added: 1,
+      words_removed: 1,
     },
     {
-      status: 'added',
-      heading: 'Artificial intelligence brings new risks.',
-      similarity: null,
-      older: null,
-      newer: { passage_id: 3700, section_id: 296, text: 'Use of AI tools could cause harm.' },
-      changes: [],
-    },
-    {
-      status: 'removed',
-      heading: 'The pandemic reduced demand.',
-      similarity: null,
-      older: { passage_id: 9010, section_id: 567, text: 'COVID-19 cut demand for travel.' },
-      newer: null,
-      changes: [],
+      // The share is made up, as if the risk ran to pages: what matters is that it is under 1%.
+      status: 'minor',
+      heading: 'Weather can disrupt flights.',
+      similarity: 0.99,
+      older: { passage_id: 9030, section_id: 567, text: 'Storms may delay many flights.' },
+      newer: { passage_id: 3720, section_id: 296, text: 'Storms may delay flights.' },
+      changes: [
+        { op: 'same', text: 'Storms may delay ' },
+        { op: 'removed', text: 'many ' },
+        { op: 'same', text: 'flights.' },
+      ],
+      change_share: 0.004,
+      words_added: 0,
+      words_removed: 1,
     },
     {
       status: 'unchanged',
@@ -195,6 +225,9 @@ export const RISK_COMPARISON: RiskComparison = {
       older: { passage_id: 9020, section_id: 567, text: 'Unions represent most employees.' },
       newer: { passage_id: 3710, section_id: 296, text: 'Unions represent most employees.' },
       changes: [],
+      change_share: 0,
+      words_added: 0,
+      words_removed: 0,
     },
   ],
 }
@@ -202,6 +235,6 @@ export const RISK_COMPARISON: RiskComparison = {
 /** Two reports whose Risk Factors read the same, word for word. */
 export const IDENTICAL_COMPARISON: RiskComparison = {
   ...RISK_COMPARISON,
-  summary: { added: 0, removed: 0, changed: 0, unchanged: 1 },
-  risks: [RISK_COMPARISON.risks[3]],
+  summary: { added: 0, removed: 0, changed: 0, minor: 0, unchanged: 1 },
+  risks: RISK_COMPARISON.risks.filter((risk) => risk.status === 'unchanged'),
 }

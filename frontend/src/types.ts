@@ -92,8 +92,11 @@ export interface AskResponse {
   citations: Citation[]
 }
 
-/** How one risk differs between two annual reports of the same company. */
-export type RiskStatus = 'added' | 'removed' | 'changed' | 'unchanged'
+/**
+ * How one risk differs between two annual reports of the same company.
+ * "minor" is a changed risk whose edit is tiny: under 5% of its wording and at most 40 words.
+ */
+export type RiskStatus = 'added' | 'removed' | 'changed' | 'minor' | 'unchanged'
 
 /** One of the two reports in a comparison, and where its Risk Factors section is. */
 export interface ComparedReport {
@@ -122,7 +125,10 @@ export interface ComparedRisk {
   similarity: number | null // how alike the two wordings are: 1 is word for word
   older: RiskSide | null // null for a risk that was added
   newer: RiskSide | null // null for a risk that was removed
-  changes: RiskChange[] // older to newer, word by word; filled only for "changed"
+  changes: RiskChange[] // older to newer, word by word; filled for "changed" and "minor"
+  change_share: number // 0 to 1: the share of the wording added or removed; 1 for added and removed
+  words_added: number // for an added risk, its whole length in words
+  words_removed: number // for a removed risk, its whole length in words
 }
 
 /** The Risk Factors of two annual reports, set against each other. */
@@ -132,5 +138,6 @@ export interface RiskComparison {
   older: ComparedReport
   newer: ComparedReport
   summary: Record<RiskStatus, number>
+  // In the order to show them: the biggest changes first, then minor edits, then unchanged.
   risks: ComparedRisk[]
 }

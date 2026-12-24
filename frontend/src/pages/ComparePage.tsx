@@ -12,13 +12,56 @@ import type {
   RiskStatus,
 } from '../types'
 
-const STATUSES: RiskStatus[] = ['added', 'removed', 'changed', 'unchanged']
+const STATUSES: RiskStatus[] = ['added', 'removed', 'changed', 'minor', 'unchanged']
 
+// What a row is labelled with.
 const STATUS_NAMES: Record<RiskStatus, string> = {
   added: 'Added',
   removed: 'Removed',
   changed: 'Changed',
+  minor: 'Minor edit',
   unchanged: 'Unchanged',
+}
+
+// What a filter is labelled with: it stands for many rows, so the minor edits are plural.
+const FILTER_NAMES: Record<RiskStatus, string> = { ...STATUS_NAMES, minor: 'Minor edits' }
+
+/** "1 word", "46 words". */
+function words(count: number): string {
+  return count === 1 ? '1 word' : `${count} words`
+}
+
+/** How a kind is counted in the summary line: "1 changed", "1 minor edit", "3 minor edits". */
+function counted(status: RiskStatus, count: number): string {
+  if (status !== 'minor') return `${count} ${status}`
+  return count === 1 ? '1 minor edit' : `${count} minor edits`
+}
+
+/**
+ * How much of a risk changed, as a sentence. Null for an unchanged risk,
+ * which has nothing to say.
+ */
+function sizeOf(risk: ComparedRisk, olderYear: string, newerYear: string): string | null {
+  if (risk.status === 'unchanged') return null
+  if (risk.status === 'added') return `New in the ${newerYear} report: ${words(risk.words_added)}.`
+  if (risk.status === 'removed') {
+    return `Dropped after the ${olderYear} report: ${words(risk.words_removed)}.`
+  }
+  // A share that rounds to nothing is still a change, so it is never called 0%.
+  const share =
+    risk.change_share < 0.01
+      ? 'Less than 1% of the wording changed'
+      : `About ${Math.round(risk.change_share * 100)}% of the wording changed`
+  // A side with no words is left out: "46 words removed", not "0 words added, 46 removed".
+  const counts =
+    risk.words_added > 0 && risk.words_removed > 0
+      ? `${words(risk.words_added)} added, ${risk.words_removed} removed`
+      : risk.words_added > 0
+        ? `${words(risk.words_added)} added`
+        : risk.words_removed > 0
+          ? `${words(risk.words_removed)} removed`
+          : null
+  return counts === null ? `${share}.` : `${share}: ${counts}.`
 }
 
 // A risk can run to a page. Past this many characters it is cut until the reader asks for all of it.
@@ -284,18 +327,23 @@ function Result({
   result: RiskComparison
   heading: RefObject<HTMLHeadingElement | null>
 }) {
-  // Most risks are carried over word for word. They are what the reader came to skip.
+  // Most risks are carried over word for word, or nearly. They are what the reader came
+  // to skip, so the first view is only the changes that matter.
   const [shown, setShown] = useState<Record<RiskStatus, boolean>>({
     added: true,
     removed: true,
     changed: true,
+    minor: false,
     unchanged: false,
   })
   const { summary } = result
   const olderYear = yearOf(result.older)
   const newerYear = yearOf(result.newer)
   const empty = result.risks.length === 0
-  const identical = !empty && summary.added + summary.removed + summary.changed === 0
+  // A minor edit is still a difference: only word-for-word sections are called the same.
+  const identical =
+    !empty && summary.added + summary.removed + summary.changed + summary.minor === 0
+  // Filtered, never re-sorted: the API sends the risks with the biggest changes first.
   const risks = result.risks.filter((risk) => shown[risk.status])
 
   return (
@@ -304,7 +352,7 @@ function Result({
         Risk Factors: {olderYear} compared with {newerYear}
       </h2>
       <p className="compare__summary">
-        {STATUSES.map((status) => `${summary[status]} ${status}`).join(' · ')}
+        {STATUSES.map((status) => counted(status, summary[status])).join(' · ')}
       </p>
       <p className="compare__caution">
         Compared in code, word for word, with no AI model. Reworded or moved risks are matched to
@@ -325,10 +373,14 @@ function Result({
               checked={shown[status]}
               onChange={(event) => setShown({ ...shown, [status]: event.target.checked })}
             />{' '}
-            {STATUS_NAMES[status]} ({summary[status]})
+            {FILTER_NAMES[status]} ({summary[status]})
           </label>
         ))}
       </fieldset>
+      <p className="compare__order">
+        Biggest changes first. Minor edits are small wording changes: under 5% of a risk’s text and
+        at most 40 words.
+      </p>
 
       {risks.length === 0 ? (
         !identical &&
@@ -366,9 +418,12 @@ function Risk({
   const olderYear = yearOf(older)
   const newerYear = yearOf(newer)
 
-  // Each side as runs of words. Only a changed risk has runs that differ:
-  // the older side keeps what was removed, the newer side what was added.
-  const changed = risk.status === 'changed' && risk.changes.length > 0
+  const size = sizeOf(risk, olderYear, newerYear)
+
+  // Each side as runs of words. Only a changed risk has runs that differ, and a
+  // minor edit is a changed risk: the older side keeps what was removed, the
+  // newer side what was added.
+  const changed = (risk.status === 'changed' || risk.status === 'minor') && risk.changes.length > 0
   const olderRuns = withoutHeading(
     changed ? risk.changes.filter((run) => run.op !== 'added') : plain(risk.older),
     risk.heading,
@@ -423,6 +478,8 @@ function Risk({
       <h3 className="risk__heading" id={`${id}-heading`}>
         {risk.heading}
       </h3>
+      {/* How much changed, so 27 "changed" risks can be told apart at a glance. */}
+      {size !== null && <p className="risk__size">{size}</p>}
 
       {risk.status === 'unchanged' && risk.newer !== null ? (
         // The same words in both reports are printed once, with a way into either.

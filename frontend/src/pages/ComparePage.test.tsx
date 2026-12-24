@@ -7,6 +7,9 @@ import type { RiskComparison } from '../types'
 
 const COMPARE_2023_2025 = 'GET /compare/risk-factors?older=57&newer=49'
 
+// The fixture's risks by kind, so a test does not depend on where each sits in the list.
+const [REMOVED, ADDED, CHANGED, MINOR, UNCHANGED] = RISK_COMPARISON.risks
+
 /** The row of the comparison for the risk with this heading. */
 async function findRisk(heading: string) {
   return screen.findByRole('listitem', { name: heading })
@@ -55,7 +58,9 @@ test('pressing Compare asks the API about the two reports and shows what changed
     name: 'Risk Factors: 2023 compared with 2025',
   })
   expect(requestsMade(api)).toContain(COMPARE_2023_2025)
-  expect(screen.getByText('1 added · 1 removed · 1 changed · 1 unchanged')).toBeVisible()
+  expect(
+    screen.getByText('1 added · 1 removed · 1 changed · 1 minor edit · 1 unchanged'),
+  ).toBeVisible()
   expect(screen.getByText(/Compared in code, word for word, with no AI model\./)).toBeVisible()
   // The button that was pressed stays, but what it brought is announced from its heading.
   await waitFor(() => expect(heading).toHaveFocus())
@@ -150,6 +155,7 @@ test('unchanged risks stay out of the way until the reader asks for them', async
   expect(screen.getByRole('checkbox', { name: 'Added (1)' })).toBeChecked()
   expect(screen.getByRole('checkbox', { name: 'Removed (1)' })).toBeChecked()
   expect(screen.getByRole('checkbox', { name: 'Changed (1)' })).toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'Minor edits (1)' })).not.toBeChecked()
   const unchanged = screen.getByRole('checkbox', { name: 'Unchanged (1)' })
   expect(unchanged).not.toBeChecked()
 
@@ -268,7 +274,9 @@ test('two reports with the same Risk Factors say so, and can still show the unch
   renderApp('/company/UAL/compare?older=57&newer=49')
 
   expect(await screen.findByText('The Risk Factors are the same in both reports.')).toBeVisible()
-  expect(screen.getByText('0 added · 0 removed · 0 changed · 1 unchanged')).toBeVisible()
+  expect(
+    screen.getByText('0 added · 0 removed · 0 changed · 0 minor edits · 1 unchanged'),
+  ).toBeVisible()
   expect(
     screen.queryByRole('listitem', { name: 'Labor disputes could disrupt operations.' }),
   ).toBeNull()
@@ -300,10 +308,10 @@ function longComparison(): RiskComparison {
   const opening = 'Fuel is the largest cost. '.repeat(40) // about 1,000 characters
   return {
     ...RISK_COMPARISON,
-    summary: { added: 0, removed: 0, changed: 1, unchanged: 0 },
+    summary: { added: 0, removed: 0, changed: 1, minor: 0, unchanged: 0 },
     risks: [
       {
-        ...RISK_COMPARISON.risks[0],
+        ...CHANGED,
         older: { passage_id: 9001, section_id: 567, text: `${opening}Hedges may help.` },
         newer: { passage_id: 3692, section_id: 296, text: `${opening}Hedges will not help.` },
         changes: [
@@ -387,6 +395,9 @@ test('a heading that is the same on both sides is printed once, above them', asy
           { op: 'added', text: 'will ' },
           { op: 'same', text: 'cost more.' },
         ],
+        change_share: 0.4,
+        words_added: 1,
+        words_removed: 1,
       },
       {
         status: 'added',
@@ -395,6 +406,9 @@ test('a heading that is the same on both sides is printed once, above them', asy
         older: null,
         newer: { passage_id: 3700, section_id: 296, text: 'A new risk.\nIt is described here.' },
         changes: [],
+        change_share: 1,
+        words_added: 7,
+        words_removed: 0,
       },
     ],
   }
@@ -417,10 +431,13 @@ test('two risks that start in the same passages are both listed, each once', asy
   const sides = {
     older: { passage_id: 9020, section_id: 567, text: 'Same words.' },
     newer: { passage_id: 3710, section_id: 296, text: 'Same words.' },
+    change_share: 0,
+    words_added: 0,
+    words_removed: 0,
   }
   const comparison = {
     ...IDENTICAL_COMPARISON,
-    summary: { added: 0, removed: 0, changed: 0, unchanged: 2 },
+    summary: { added: 0, removed: 0, changed: 0, minor: 0, unchanged: 2 },
     risks: [
       { status: 'unchanged', heading: 'First short risk.', similarity: 1, ...sides, changes: [] },
       { status: 'unchanged', heading: 'Second short risk.', similarity: 1, ...sides, changes: [] },
@@ -442,7 +459,7 @@ test('two risks that start in the same passages are both listed, each once', asy
 test('sections in which no risks could be told apart are not called the same', async () => {
   const comparison = {
     ...IDENTICAL_COMPARISON,
-    summary: { added: 0, removed: 0, changed: 0, unchanged: 0 },
+    summary: { added: 0, removed: 0, changed: 0, minor: 0, unchanged: 0 },
     risks: [],
   }
   mockApi({ 'GET /companies/UAL': UNITED, [COMPARE_2023_2025]: comparison })
@@ -452,4 +469,140 @@ test('sections in which no risks could be told apart are not called the same', a
   expect(
     screen.queryByText('The Risk Factors are the same in both reports.'),
   ).not.toBeInTheDocument()
+})
+
+test('the risks are listed in the order the API sends them, biggest change first', async () => {
+  const user = userEvent.setup()
+  mockApi({ 'GET /companies/UAL': UNITED, [COMPARE_2023_2025]: RISK_COMPARISON })
+  renderApp('/company/UAL/compare?older=57&newer=49')
+
+  const names = () =>
+    screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)
+  await findRisk(CHANGED.heading)
+  // Sorting by kind or by heading would put the added risk first. The API's order stands.
+  expect(names()).toEqual([REMOVED.heading, ADDED.heading, CHANGED.heading])
+  expect(
+    screen.getByText(
+      'Biggest changes first. Minor edits are small wording changes: under 5% of a risk’s text and at most 40 words.',
+    ),
+  ).toBeVisible()
+
+  await user.click(screen.getByRole('checkbox', { name: 'Minor edits (1)' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Unchanged (1)' }))
+  expect(names()).toEqual(RISK_COMPARISON.risks.map((risk) => risk.heading))
+})
+
+test('minor edits stay out of the way until asked for, then show what changed like any changed risk', async () => {
+  const user = userEvent.setup()
+  mockApi({ 'GET /companies/UAL': UNITED, [COMPARE_2023_2025]: RISK_COMPARISON })
+  renderApp('/company/UAL/compare?older=57&newer=49')
+
+  await findRisk(CHANGED.heading)
+  expect(screen.queryByRole('listitem', { name: MINOR.heading })).toBeNull()
+  const boxes = within(screen.getByRole('group', { name: 'Show' })).getAllByRole('checkbox')
+  expect(boxes.map((box) => box.closest('label')?.textContent?.trim())).toEqual([
+    'Added (1)',
+    'Removed (1)',
+    'Changed (1)',
+    'Minor edits (1)',
+    'Unchanged (1)',
+  ])
+  const filter = screen.getByRole('checkbox', { name: 'Minor edits (1)' })
+  expect(filter).not.toBeChecked()
+
+  await user.click(filter)
+  const minor = await findRisk(MINOR.heading)
+  expect(within(minor).getByText('Minor edit')).toBeVisible()
+  const earlier = within(minor).getByRole('group', { name: '2023 report' })
+  const later = within(minor).getByRole('group', { name: '2025 report' })
+  expect(earlier).toHaveTextContent('Storms may delay many flights.')
+  expect(earlier.querySelector('del')).toHaveTextContent('many')
+  expect(later).toHaveTextContent('Storms may delay flights.')
+  expect(later.querySelector('del')).toBeNull()
+  expect(within(minor).getByRole('link', { name: 'Open in the 2025 report' })).toHaveAttribute(
+    'href',
+    '/filings/49?section=296&passage=3720',
+  )
+})
+
+test('a minor edit that adds words marks them on the later side', async () => {
+  const comparison: RiskComparison = {
+    ...RISK_COMPARISON,
+    summary: { added: 0, removed: 0, changed: 0, minor: 1, unchanged: 0 },
+    risks: [{ ...CHANGED, status: 'minor', change_share: 0.02 }],
+  }
+  mockApi({ 'GET /companies/UAL': UNITED, [COMPARE_2023_2025]: comparison })
+  renderApp('/company/UAL/compare?older=57&newer=49')
+
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Minor edits (1)' }))
+  const minor = await findRisk(CHANGED.heading)
+  expect(
+    within(minor).getByRole('group', { name: '2025 report' }).querySelector('ins'),
+  ).toHaveTextContent('will')
+  // A difference this small is still a difference: the reports are not called the same.
+  expect(
+    screen.getByText('0 added · 0 removed · 0 changed · 1 minor edit · 0 unchanged'),
+  ).toBeVisible()
+  expect(screen.queryByText('The Risk Factors are the same in both reports.')).toBeNull()
+})
+
+test('each risk says in words how much of it changed', async () => {
+  const user = userEvent.setup()
+  mockApi({ 'GET /companies/UAL': UNITED, [COMPARE_2023_2025]: RISK_COMPARISON })
+  renderApp('/company/UAL/compare?older=57&newer=49')
+
+  expect(await findRisk(CHANGED.heading)).toHaveTextContent(
+    'About 33% of the wording changed: 1 word added, 1 removed.',
+  )
+  expect(await findRisk(ADDED.heading)).toHaveTextContent('New in the 2025 report: 7 words.')
+  expect(await findRisk(REMOVED.heading)).toHaveTextContent(
+    'Dropped after the 2023 report: 5 words.',
+  )
+
+  await user.click(screen.getByRole('checkbox', { name: 'Minor edits (1)' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Unchanged (1)' }))
+  // A count of nought is left out, and a share that rounds to nothing is not called 0%.
+  expect(await findRisk(MINOR.heading)).toHaveTextContent(
+    'Less than 1% of the wording changed: 1 word removed.',
+  )
+  const same = await findRisk(UNCHANGED.heading)
+  expect(same.querySelector('.risk__size')).toBeNull()
+  expect(same).not.toHaveTextContent('wording changed')
+})
+
+test('the size of a change counts words in the plural, and leaves out a side with none', async () => {
+  const sized = (heading: string, share: number, added: number, removed: number) => ({
+    ...CHANGED,
+    heading,
+    change_share: share,
+    words_added: added,
+    words_removed: removed,
+  })
+  const comparison: RiskComparison = {
+    ...RISK_COMPARISON,
+    summary: { added: 1, removed: 1, changed: 3, minor: 0, unchanged: 0 },
+    risks: [
+      { ...ADDED, heading: 'One word new.', words_added: 1 },
+      { ...REMOVED, heading: 'One word gone.', words_removed: 1 },
+      sized('Rewritten.', 0.516, 354, 185),
+      sized('Only cut.', 0.2, 0, 46),
+      sized('Only grown.', 0.074, 12, 0),
+    ],
+  }
+  mockApi({ 'GET /companies/UAL': UNITED, [COMPARE_2023_2025]: comparison })
+  renderApp('/company/UAL/compare?older=57&newer=49')
+
+  expect(await findRisk('Rewritten.')).toHaveTextContent(
+    'About 52% of the wording changed: 354 words added, 185 removed.',
+  )
+  expect(await findRisk('Only cut.')).toHaveTextContent(
+    'About 20% of the wording changed: 46 words removed.',
+  )
+  expect(await findRisk('Only grown.')).toHaveTextContent(
+    'About 7% of the wording changed: 12 words added.',
+  )
+  expect(await findRisk('One word new.')).toHaveTextContent('New in the 2025 report: 1 word.')
+  expect(await findRisk('One word gone.')).toHaveTextContent(
+    'Dropped after the 2023 report: 1 word.',
+  )
 })
