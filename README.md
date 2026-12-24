@@ -171,7 +171,7 @@ searched until [reprocess.py](backend/app/reprocess.py) has embedded it again wi
 | --- | --- |
 | `ollama` (the default with Docker Compose) | Uses `qwen3:8b`, a 5.2 GB model that fits a graphics card with 8 GB of memory. `ANSWER_MODEL` names another |
 | `fake` | A canned answer quoting the first passage found. Enough to try the page without Ollama |
-| `off` (the default anywhere else) | No question is answered, and the page says asking is available in the local demo. This is what the live site runs with |
+| `off` (the default anywhere else) | No question is answered or searched for, so no question is ever sent to an embedding provider either. The page says asking is available in the local demo. This is what the live site runs with |
 
 At most 100 questions are answered in any 24 hours (`MAX_QUESTIONS_PER_DAY`), counted across all
 visitors.
@@ -379,7 +379,7 @@ az group delete --name footnote-rg
 | `GET /filings/{id}` | A filing's details, status and list of sections |
 | `GET /filings/{id}/sections/{section_id}` | The passages of one section, in reading order |
 | `POST /filings/{id}/ask` | Body `{"question": "..."}`. Returns `answered`, the `answer` with [n] markers, and one `citation` per marker with the passage's id, section and text. 429 when the day's questions are used up, 503 where asking is turned off |
-| `GET /filings/{id}/search?q=...` | The passages of one filing closest in meaning to a question, closest first. `limit` sets how many (5 unless given, 20 at most) |
+| `GET /filings/{id}/search?q=...` | The passages of one filing closest in meaning to a question, closest first. `limit` sets how many (5 unless given, 20 at most). 503 where asking is turned off |
 
 ## The database
 

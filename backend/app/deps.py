@@ -44,14 +44,24 @@ def _built_answerer() -> Answerer:
     return build_answerer(get_settings())
 
 
+def require_questions_on() -> None:
+    """Stop the request with 503 Service Unavailable where questions are turned off.
+
+    Both asking and searching start by embedding the question, which is a paid
+    request on a server that uses a paid embedding provider. So the off switch
+    covers both, and it is checked before anything else is done.
+    """
+    if not get_settings().answers_enabled:
+        raise HTTPException(503, ANSWERS_OFF_MESSAGE)
+
+
 def get_answerer() -> Answerer:
     """Return the model that writes answers, chosen by the ANSWER_* settings.
 
     On a server where answering is turned off, or set up wrongly, the request
     stops here with 503 Service Unavailable and a message that says why.
     """
-    if not get_settings().answers_enabled:
-        raise HTTPException(503, ANSWERS_OFF_MESSAGE)
+    require_questions_on()
     try:
         return _built_answerer()
     except AnswerNotConfigured as error:

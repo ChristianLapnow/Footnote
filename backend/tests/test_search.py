@@ -10,6 +10,8 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.ai import EmbeddingError
+from app.answering import ANSWERS_OFF_MESSAGE
+from app.config import get_settings
 from app.deps import get_embedder
 from app.main import app
 from app.models import EMBEDDING_DIMENSIONS, Passage
@@ -183,3 +185,24 @@ def test_passages_embedded_by_another_model_are_not_compared(
 
     assert response.status_code == 409
     assert "different embedding model" in response.json()["detail"]
+
+
+def test_where_answering_is_off_searching_is_off_too_and_embeds_nothing(
+    client: TestClient, filing_id: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On the public site a search would be a paid embedding call, so there is none."""
+    asked: list[str] = []
+
+    class Recording(WordEmbedder):
+        def embed_query(self, text: str) -> list[float]:
+            asked.append(text)
+            return super().embed_query(text)
+
+    app.dependency_overrides[get_embedder] = Recording
+    monkeypatch.setattr(get_settings(), "answer_provider", "off")
+
+    response = client.get(f"/filings/{filing_id}/search", params={"q": "Who are the suppliers?"})
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == ANSWERS_OFF_MESSAGE
+    assert asked == []

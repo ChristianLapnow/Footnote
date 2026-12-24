@@ -3,12 +3,12 @@
 from dataclasses import asdict
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.ai import EmbeddingError
 from app.db import DbSession
-from app.deps import Embedding
+from app.deps import Embedding, require_questions_on
 from app.models import Filing, FilingStatus
 from app.retrieval import NotSearchable, find_passages
 from app.schemas import SearchOut, SearchResult
@@ -38,7 +38,7 @@ def checked_question(db: Session, filing_id: int, raw: str) -> str:
     return question
 
 
-@router.get("/filings/{filing_id}/search")
+@router.get("/filings/{filing_id}/search", dependencies=[Depends(require_questions_on)])
 def search_filing(
     filing_id: int,
     db: DbSession,
@@ -49,7 +49,7 @@ def search_filing(
     """The passages of one filing closest in meaning to the question, closest first.
 
     This finds where in the filing an answer is likely to be. It does not
-    write an answer.
+    write an answer. It is refused on a server where questions are turned off.
     """
     question = checked_question(db, filing_id, q)
     try:
