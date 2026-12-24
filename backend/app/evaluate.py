@@ -1,33 +1,65 @@
-"""Measure how often a question leads to the right part of a filing.
+"""Measure how well questions about a filing are found and answered.
 
 eval_questions.json holds questions about the demo companies' annual reports.
 Each one names the item where the form itself says the answer belongs ("Item
-1A" for what could hurt the company, and so on). This script asks the API to
-search for every question and counts how often a passage from that item is
-among the passages found. A few questions cannot be answered from any filing;
-they are there to check that the answering step says so instead of making
-something up.
+1A" for what could hurt the company, and so on), and is of one of four kinds:
+
+    specific      one passage answers it (who audits the company)
+    number        the answer is a figure the filing states (how many stores)
+    broad         the answer is spread over a section (the main risks)
+    unanswerable  no filing can answer it; the right response is to say so
+
+This script searches for every question and counts how often a passage from
+the right item is among the passages found. With --ask it also has every
+question answered and checks the answers:
+
+    facts       does the answer state every expected fact?
+    grounding   is each fact it states also in a passage it cites? An answer
+                with the right number and a citation that does not contain it
+                is "right but not supported by its citation".
+    points      for a broad question, how many of the themes a good answer
+                should mention does it mention?
+    refusals    is a question no filing can answer turned down?
 
 Like the seed script, this is a visitor that uses the same public API as the
 web app. It only reads: it never has a filing processed, so preload the demo
 companies first (`python -m app.seed`).
 
+--local is the one exception to "uses the public API". It still looks filings
+up and searches through the API, but it has the questions answered by calling
+the app's own answering code in this process. Answering in-process does not go
+through the site, so development runs do not use up the public daily limit on
+questions. Nothing is stored either way.
+
     python -m app.evaluate                    score the search
     python -m app.evaluate --limit 10         look at the first 10 passages, not 5
     python -m app.evaluate --ask              also have every question answered (slow)
+    python -m app.evaluate --local            the same, answered in this process
+    python -m app.evaluate --only broad,unanswerable    just those kinds
+    python -m app.evaluate --local --json run.json      also save every result
+    python -m app.evaluate --compare old.json new.json  what changed between two runs
     python -m app.evaluate --api-url http://...   an API somewhere else
 """
 
 import argparse
 import json
+import re
 import sys
 import textwrap
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx2
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+
+    from app.ai import Embedder
+    from app.answering import Answerer
+    from app.schemas import AskOut
 
 QUESTIONS_FILE = Path(__file__).with_name("eval_questions.json")
 
@@ -37,6 +69,24 @@ UNEXPECTED = "the API answered in a form this script does not understand"
 # What goes wrong when an answer lacks a field this script reads, or is not the kind of
 # thing it expects (a list where there should be an object, say).
 WRONG_SHAPE = (KeyError, TypeError, AttributeError)
+
+KINDS = ("specific", "number", "broad", "unanswerable")
+
+# A broad answer passes when it mentions at least this share of the expected points.
+# No answer written from a handful of passages covers a whole section, so asking for
+# every point would fail them all and say nothing. The points missed are always shown.
+BROAD_PASS_SHARE = 0.5
+
+
+@dataclass(frozen=True)
+class Fact:
+    """Something an answer should say, and the wordings that count as saying it.
+
+    Also used for the points of a broad question, which have the same shape.
+    """
+
+    name: str
+    any_of: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -51,6 +101,56 @@ class Question:
     expected_items: tuple[str, ...]
     answerable: bool
     why: str
+    kind: str = "specific"
+    # Every one of these must be in the answer.
+    expected_facts: tuple[Fact, ...] = ()
+    # Themes a good answer to a broad question mentions. Scored as a share, not all-or-nothing.
+    expected_points: tuple[Fact, ...] = ()
+    # The filing's own words, so a person can check the expected facts against it.
+    source_quote: str = ""
+
+
+@dataclass(frozen=True)
+class Passage:
+    """A passage the search found or an answer cited."""
+
+    passage_id: int
+    item: str  # "Item 1A", or "" for the cover page
+    text: str
+
+
+@dataclass(frozen=True)
+class Answer:
+    """What asking a question gave back."""
+
+    answered: bool
+    text: str
+    citations: tuple[Passage, ...]
+
+
+# Has one question about one filing answered. Raises Failed with the reason when it
+# cannot. The scoring does not care whether the answer came over HTTP or from this process.
+Asker = Callable[[int, str], Answer]
+
+
+@dataclass(frozen=True)
+class Check:
+    """The names of the things looked for, split into those that were there and those not."""
+
+    met: tuple[str, ...]
+    missing: tuple[str, ...]
+
+    @property
+    def total(self) -> int:
+        return len(self.met) + len(self.missing)
+
+    @property
+    def share(self) -> float:
+        return len(self.met) / self.total if self.total else 0.0
+
+    def __str__(self) -> str:
+        counted = f"{len(self.met)} of {self.total}"
+        return f"{counted}, missing: {', '.join(self.missing)}" if self.missing else counted
 
 
 @dataclass
@@ -60,10 +160,14 @@ class Result:
     question: Question
     skipped: str | None = None  # why it was not tried
     error: str | None = None  # why the search could not be done
-    found: list[str] | None = None  # the item of each passage found, closest first
-    answered: bool | None = None  # whether asking produced an answer
-    cited: list[str] | None = None  # the item of each passage the answer cites
+    passages: list[Passage] | None = None  # the passages found, closest first
+    answer: Answer | None = None  # what asking gave back
     ask_error: str | None = None  # why asking failed
+
+    @property
+    def found(self) -> list[str] | None:
+        """The item of each passage found, closest first."""
+        return None if self.passages is None else [passage.item for passage in self.passages]
 
     @property
     def rank(self) -> int | None:
@@ -73,8 +177,62 @@ class Result:
         return rank_of_first_hit(self.found, self.question.expected_items)
 
     @property
+    def answered(self) -> bool | None:
+        return None if self.answer is None else self.answer.answered
+
+    @property
+    def cited(self) -> list[str] | None:
+        """The item of each passage the answer cites."""
+        return None if self.answer is None else [cited.item for cited in self.answer.citations]
+
+    @property
     def cites_an_expected_item(self) -> bool:
         return rank_of_first_hit(self.cited or [], self.question.expected_items) is not None
+
+    @property
+    def facts(self) -> Check | None:
+        """Which expected facts the answer states. None when there was nothing to check."""
+        if not self.answer or not self.answer.answered or not self.question.expected_facts:
+            return None
+        return check_mentions(self.answer.text, self.question.expected_facts)
+
+    @property
+    def grounding(self) -> Check | None:
+        """Of the facts the answer states, which are also in a passage it cites."""
+        if self.facts is None or self.answer is None:
+            return None
+        return grounding_check(self.answer, self.question.expected_facts)
+
+    @property
+    def points(self) -> Check | None:
+        """Which expected points a broad answer mentions."""
+        if not self.answer or not self.answer.answered or not self.question.expected_points:
+            return None
+        return check_mentions(self.answer.text, self.question.expected_points)
+
+    @property
+    def points_in_passages(self) -> Check | None:
+        """Which expected points appear anywhere in the passages the search found.
+
+        A point missing here could not have been in an answer written from these
+        passages: that miss is the search's doing, not the model's.
+        """
+        if self.passages is None or not self.question.expected_points:
+            return None
+        everything = "\n".join(passage.text for passage in self.passages)
+        return check_mentions(everything, self.question.expected_points)
+
+    @property
+    def failures(self) -> list[str]:
+        """Everything wrong with the answer, in words. Empty for one that passed."""
+        return answer_failures(self)
+
+    @property
+    def passed(self) -> bool | None:
+        """Whether the answer passed every check. None when the question was not asked."""
+        if self.answer is None and self.ask_error is None:
+            return None
+        return not self.failures
 
 
 class Skipped(Exception):
@@ -95,9 +253,17 @@ def load_questions(path: Path = QUESTIONS_FILE) -> list[Question]:
             expected_items=tuple(entry["expected_items"]),
             answerable=entry["answerable"],
             why=entry["why"],
+            kind=entry["kind"],
+            expected_facts=_facts(entry.get("expected_facts", [])),
+            expected_points=_facts(entry.get("expected_points", [])),
+            source_quote=entry.get("source_quote", ""),
         )
         for entry in entries
     ]
+
+
+def _facts(entries: Iterable[dict[str, Any]]) -> tuple[Fact, ...]:
+    return tuple(Fact(entry["name"], tuple(entry["any_of"])) for entry in entries)
 
 
 # --- Scoring: plain arithmetic, no network and no printing ----------------------
@@ -134,23 +300,175 @@ def out_of(count: int, total: int) -> str:
     return f"{count} of {total} ({round(100 * count / total)}%)"
 
 
+def normalise(text: str) -> str:
+    """Text made comparable: "103,300 Employees" and "103300  employees" become the same.
+
+    Lower case, single spaces, straight quotes, no thousands separators, and
+    "42 percent" written as "42%".
+    """
+    text = text.casefold().replace("’", "'").replace("‘", "'")  # curly apostrophes
+    text = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text)
+    text = re.sub(r"\s*\b(?:percent|per cent)\b", "%", text)
+    text = re.sub(r"\s+%", "%", text)
+    return " ".join(text.split())
+
+
+def mentions(text: str, wording: str) -> bool:
+    """Whether the text contains the wording, once both are normalised.
+
+    A wording that starts or ends with a digit must not run on into more of the
+    same number: "33" is not in "2,033", in "330" or in "33.5", and "80" is not
+    in "1.80". Words are matched as they stand, so "union" is also in "unions".
+    """
+    wanted = normalise(wording)
+    if not wanted:
+        return False
+    pattern = re.escape(wanted)
+    if wanted[0].isdigit():
+        pattern = r"(?<!\d)(?<!\d\.)" + pattern
+    if wanted[-1].isdigit():
+        pattern += r"(?!\d)(?!\.\d)"
+    return re.search(pattern, normalise(text)) is not None
+
+
+def mentions_fact(text: str, fact: Fact) -> bool:
+    """Whether the text says the fact in any of its accepted wordings."""
+    return any(mentions(text, wording) for wording in fact.any_of)
+
+
+def check_mentions(text: str, facts: Sequence[Fact]) -> Check:
+    """Split the facts (or points) into those the text mentions and those it does not."""
+    met = tuple(fact.name for fact in facts if mentions_fact(text, fact))
+    return Check(met, tuple(fact.name for fact in facts if fact.name not in met))
+
+
+def grounding_check(answer: Answer, facts: Sequence[Fact]) -> Check:
+    """Of the facts the answer states, which are also in at least one passage it cites.
+
+    A fact the answer does not state is left out: there is nothing to support.
+    """
+    stated = [fact for fact in facts if mentions_fact(answer.text, fact)]
+    cited = "\n".join(citation.text for citation in answer.citations)
+    return check_mentions(cited, stated)
+
+
+def answer_failures(result: Result) -> list[str]:
+    """Everything wrong with how one question was answered. Empty when nothing is."""
+    if result.ask_error is not None:
+        return [f"asking failed: {result.ask_error}"]
+    if result.answer is None:
+        return []
+    question = result.question
+    if not question.answerable:
+        return ["answered, though no filing can answer this"] if result.answer.answered else []
+    if not result.answer.answered:
+        return ["not answered, though the filing can answer this"]
+
+    wrong = []
+    if not result.cites_an_expected_item:
+        cited = ", ".join(item or "(no item)" for item in result.cited or []) or "nothing"
+        wrong.append(f"cites {cited}, not {' or '.join(question.expected_items)}")
+    if result.facts and result.facts.missing:
+        wrong.append(f"facts {result.facts}")
+    if result.grounding and result.grounding.missing:
+        unsupported = ", ".join(result.grounding.missing)
+        wrong.append(f"right but not supported by its citation: {unsupported}")
+    if result.points and result.points.share < BROAD_PASS_SHARE:
+        wrong.append(f"points {result.points}")
+    return wrong
+
+
+def retrieval_numbers(results: Sequence[Result], limit: int) -> dict[str, float]:
+    """The search's scores over the questions that were searched for."""
+    searched = [result for result in results if result.found is not None]
+    ranks = [result.rank for result in searched]
+    numbers: dict[str, float] = {"questions": len(searched), "found_first": hits_within(ranks, 1)}
+    # A hit rate for "the first 3" would be misleading if fewer than 3 were fetched.
+    for k in sorted({3, limit} - {1}):
+        if k <= limit:
+            numbers[f"in_first_{k}"] = hits_within(ranks, k)
+    numbers["mean_reciprocal_rank"] = round(mean_reciprocal_rank(ranks), 4)
+    covered = [check.share for result in searched if (check := result.points_in_passages)]
+    if covered:
+        numbers["mean_points_in_passages"] = round(sum(covered) / len(covered), 4)
+    return numbers
+
+
+def answer_numbers(results: Sequence[Result]) -> dict[str, float]:
+    """The answers' scores over the questions that were asked and got a reply."""
+    asked = [result for result in results if result.answer is not None]
+    answerable = [result for result in asked if result.question.answerable]
+    answered = [result for result in answerable if result.answered]
+    unanswerable = [result for result in asked if not result.question.answerable]
+    with_facts = [result for result in answerable if result.question.expected_facts]
+    all_stated = [result for result in with_facts if result.facts and not result.facts.missing]
+    with_points = [result for result in answerable if result.question.expected_points]
+    numbers: dict[str, float] = {
+        "asked": len(asked),
+        "passed": sum(result.passed is True for result in asked),
+        "answerable": len(answerable),
+        "answered": len(answered),
+        "cite_right_part": sum(result.cites_an_expected_item for result in answered),
+        "unanswerable": len(unanswerable),
+        "turned_down": sum(not result.answered for result in unanswerable),
+        "with_facts": len(with_facts),
+        "all_facts_stated": len(all_stated),
+        "all_facts_supported": sum(
+            result.grounding is not None and not result.grounding.missing for result in all_stated
+        ),
+        "with_points": len(with_points),
+    }
+    if with_points:
+        # A broad question that got no answer covered none of its points.
+        shares = [result.points.share if result.points else 0.0 for result in with_points]
+        numbers["mean_points_covered"] = round(sum(shares) / len(shares), 4)
+    return numbers
+
+
+def by_kind(results: Sequence[Result]) -> dict[str, list[Result]]:
+    """The results under "all" and under each kind that has any, in a fixed order."""
+    groups = {"all": list(results)}
+    for kind in KINDS:
+        of_kind = [result for result in results if result.question.kind == kind]
+        if of_kind:
+            groups[kind] = of_kind
+    return groups
+
+
+def summary_numbers(results: Sequence[Result], limit: int, ask: bool) -> dict[str, Any]:
+    """Every number of the report, overall and by kind, for saving and comparing."""
+    summary: dict[str, Any] = {
+        "retrieval": {
+            kind: retrieval_numbers(group, limit)
+            for kind, group in by_kind(results).items()
+            if any(result.found is not None for result in group)
+        }
+    }
+    if ask:
+        summary["answers"] = {
+            kind: answer_numbers(group) for kind, group in by_kind(results).items()
+        }
+    return summary
+
+
 def retrieval_summary(results: Sequence[Result], limit: int) -> list[str]:
     """The lines of the report about the search."""
     lines = ["Retrieval: how often a passage from the right part of the filing was found"]
     searched = [result for result in results if result.found is not None]
-    ranks = [result.rank for result in searched]
     if not searched:
         lines.append("  no question could be evaluated.")
     else:
-        lines.append(_row("found first:", out_of(hits_within(ranks, 1), len(ranks)), 23))
-        # A hit rate for "the first 3" would be misleading if fewer than 3 were fetched.
+        numbers = retrieval_numbers(searched, limit)
+        total = len(searched)
+        lines.append(_row("found first:", out_of(int(numbers["found_first"]), total), 23))
         for k in sorted({3, limit} - {1}):
             if k <= limit:
-                value = out_of(hits_within(ranks, k), len(ranks))
+                value = out_of(int(numbers[f"in_first_{k}"]), total)
                 lines.append(_row(f"among the first {k}:", value, 23))
-        mrr = f"{mean_reciprocal_rank(ranks):.2f}"
+        mrr = f"{numbers['mean_reciprocal_rank']:.2f}"
         note = "(1.00 would mean the right part always came first)"
         lines.append(_row("mean reciprocal rank:", f"{mrr} {note}", 23))
+        lines.extend(_retrieval_by_kind(searched, limit))
 
     misses = [result for result in searched if result.rank is None]
     if misses:
@@ -170,22 +488,66 @@ def retrieval_summary(results: Sequence[Result], limit: int) -> list[str]:
     return lines
 
 
+def _retrieval_by_kind(searched: Sequence[Result], limit: int) -> list[str]:
+    """The search's scores for each kind of question, when there is more than one kind."""
+    groups = by_kind(searched)
+    del groups["all"]
+    lines = []
+    if len(groups) > 1:
+        lines.append("  by kind:")
+        for kind, group in groups.items():
+            numbers = retrieval_numbers(group, limit)
+            first = out_of(int(numbers["found_first"]), len(group))
+            within = out_of(
+                int(numbers.get(f"in_first_{limit}", numbers["found_first"])), len(group)
+            )
+            mrr = f"{numbers['mean_reciprocal_rank']:.2f}"
+            lines.append(
+                f"    {kind:<10}found first {first}; among the first {limit} {within}; MRR {mrr}"
+            )
+    covered = retrieval_numbers(searched, limit).get("mean_points_in_passages")
+    if covered is not None:
+        # This separates the search's misses from the model's: a point that is in none
+        # of the passages found cannot be in an answer written from them.
+        lines.append(
+            f"  broad questions: {_percent(covered)} of the expected points appear "
+            "in the passages found, on average"
+        )
+    return lines
+
+
 def answer_summary(results: Sequence[Result]) -> list[str]:
     """The lines of the report about the answers. Only questions that were asked count."""
-    asked = [result for result in results if result.answered is not None]
-    answerable = [result for result in asked if result.question.answerable]
-    answered = [result for result in answerable if result.answered]
-    well_cited = [result for result in answered if result.cites_an_expected_item]
-    unanswerable = [result for result in asked if not result.question.answerable]
-    turned_down = [result for result in unanswerable if not result.answered]
+    numbers = {key: int(value) for key, value in answer_numbers(results).items()}
     rows = [
-        ("questions the filing can answer that got an answer:", answered, answerable),
-        ("of those, answers that cite the right part:", well_cited, answered),
-        ("questions it cannot answer that were turned down:", turned_down, unanswerable),
+        ("questions the filing can answer that got an answer:", "answered", "answerable"),
+        ("of those, answers that cite the right part:", "cite_right_part", "answered"),
+        ("questions it cannot answer that were turned down:", "turned_down", "unanswerable"),
+        ("answers that state every expected fact:", "all_facts_stated", "with_facts"),
+        ("of those, every fact is in a cited passage:", "all_facts_supported", "all_facts_stated"),
     ]
-    return ["Answers:"] + [
-        _row(label, out_of(len(part), len(whole)), 54) for label, part, whole in rows
+    lines = ["Answers:"] + [
+        _row(label, out_of(numbers[part], numbers[whole]), 54) for label, part, whole in rows
     ]
+    covered = answer_numbers(results).get("mean_points_covered")
+    if covered is not None:
+        value = f"{_percent(covered)} (over {numbers['with_points']})"
+        lines.append(_row("broad questions, expected points covered on average:", value, 54))
+
+    lines.append("Passed every check, by kind:")
+    for kind, group in by_kind(results).items():
+        asked = [result for result in group if result.passed is not None]
+        if asked:
+            passed = sum(result.passed is True for result in asked)
+            lines.append(_row(f"{kind}:", out_of(passed, len(asked)), 16))
+
+    failed = [result for result in results if result.passed is False]
+    lines.append("Failures:" if failed else "Failures: none")
+    for result in failed:
+        question = result.question
+        lines.append(f"  {question.ticker} ({question.kind}): {_shorten(question.question)}")
+        lines.extend(f"      {failure}" for failure in result.failures)
+    return lines
 
 
 def anything_evaluated(results: Sequence[Result]) -> bool:
@@ -196,8 +558,136 @@ def _row(label: str, value: str, width: int) -> str:
     return f"  {label:<{width}}{value}"
 
 
+def _percent(share: float) -> str:
+    return f"{round(100 * share)}%"
+
+
 def _shorten(question: str) -> str:
     return textwrap.shorten(question, width=70, placeholder="...")
+
+
+# --- Saving a run and comparing two ---------------------------------------------
+
+
+def run_as_json(results: Sequence[Result], limit: int, ask: bool, local: bool) -> dict[str, Any]:
+    """Everything about a run, in a form that can be written to a file and compared later."""
+    return {
+        "limit": limit,
+        "asked": ask,
+        "answered_in_process": local,
+        "summary": summary_numbers(results, limit, ask),
+        "questions": [_result_as_json(result) for result in results],
+    }
+
+
+def _result_as_json(result: Result) -> dict[str, Any]:
+    question = result.question
+    answer = result.answer
+    return {
+        "ticker": question.ticker,
+        "question": question.question,
+        "kind": question.kind,
+        "answerable": question.answerable,
+        "expected_items": list(question.expected_items),
+        "skipped": result.skipped,
+        "error": result.error,
+        "rank": result.rank,
+        "found": _passages_as_json(result.passages),
+        "points_in_passages": _check_as_json(result.points_in_passages),
+        "ask_error": result.ask_error,
+        "answered": result.answered,
+        "answer": None if answer is None else answer.text,
+        "citations": _passages_as_json(None if answer is None else answer.citations),
+        "cites_expected_item": None if answer is None else result.cites_an_expected_item,
+        "facts": _check_as_json(result.facts),
+        "grounding": _check_as_json(result.grounding),
+        "points": _check_as_json(result.points),
+        "passed": result.passed,
+        "failures": result.failures,
+    }
+
+
+def _passages_as_json(passages: Sequence[Passage] | None) -> list[dict[str, Any]] | None:
+    if passages is None:
+        return None
+    return [{"passage_id": each.passage_id, "section_item": each.item} for each in passages]
+
+
+def _check_as_json(check: Check | None) -> dict[str, Any] | None:
+    if check is None:
+        return None
+    return {"met": list(check.met), "missing": list(check.missing), "share": round(check.share, 4)}
+
+
+def compare_runs(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
+    """What differs between two saved runs: the summary numbers, then question by question."""
+    lines = ["Summary numbers that changed:"]
+    before, after = _flatten(old["summary"]), _flatten(new["summary"])
+    changed = [key for key in before if key in after and before[key] != after[key]]
+    for key in changed:
+        direction = "up" if after[key] > before[key] else "down"
+        lines.append(f"  {key}: {before[key]:g} -> {after[key]:g} ({direction})")
+    if not changed:
+        lines.append("  none")
+    only_one = sorted(set(before) ^ set(after))
+    if only_one:
+        lines.append(f"  in only one of the runs: {', '.join(only_one)}")
+
+    lines.append("Questions whose outcome changed:")
+    earlier = {(entry["ticker"], entry["question"]): entry for entry in old["questions"]}
+    different = 0
+    for entry in new["questions"]:
+        was = earlier.pop((entry["ticker"], entry["question"]), None)
+        changes = ["only in the new run"] if was is None else _changes(was, entry)
+        if changes:
+            different += 1
+            lines.append(f"  {entry['ticker']}: {_shorten(entry['question'])}")
+            lines.extend(f"      {change}" for change in changes)
+    for ticker, question in earlier:
+        different += 1
+        lines.append(f"  {ticker}: {_shorten(question)}")
+        lines.append("      only in the old run")
+    if not different:
+        lines.append("  none")
+    return lines
+
+
+def _flatten(numbers: dict[str, Any], prefix: str = "") -> dict[str, float]:
+    """{"answers": {"broad": {"passed": 3}}} as {"answers.broad.passed": 3}."""
+    flat: dict[str, float] = {}
+    for key, value in numbers.items():
+        if isinstance(value, dict):
+            flat.update(_flatten(value, f"{prefix}{key}."))
+        else:
+            flat[f"{prefix}{key}"] = value
+    return flat
+
+
+def _changes(was: dict[str, Any], now: dict[str, Any]) -> list[str]:
+    """What is different about one question between two runs, in words."""
+    changes = []
+    if was["rank"] != now["rank"]:
+        changes.append(f"right part found at: {_rank(was['rank'])} -> {_rank(now['rank'])}")
+    if was["passed"] != now["passed"]:
+        changes.append(f"{_outcome(was)} -> {_outcome(now)}")
+    for check in ("facts", "grounding", "points", "points_in_passages"):
+        before, after = was.get(check), now.get(check)
+        if before and after and before["met"] != after["met"]:
+            total = len(after["met"]) + len(after["missing"])
+            changes.append(f"{check}: {len(before['met'])} -> {len(after['met'])} of {total}")
+    return changes
+
+
+def _rank(rank: int | None) -> str:
+    return "missed" if rank is None else str(rank)
+
+
+def _outcome(entry: dict[str, Any]) -> str:
+    if entry["passed"] is None:
+        return "not asked"
+    if entry["passed"]:
+        return "passed"
+    return f"FAILED ({'; '.join(entry['failures'])})"
 
 
 # --- Talking to the API --------------------------------------------------------
@@ -209,13 +699,19 @@ def evaluate(
     limit: int = 5,
     ask: bool = False,
     report: Callable[[str], None] = print,
+    asker: Asker | None = None,
 ) -> list[Result]:
-    """Try every question, reporting a line for each and a summary at the end."""
+    """Try every question, reporting a line for each and a summary at the end.
+
+    Questions are answered by `asker` when one is given, and by the API if not.
+    """
+    if ask and asker is None:
+        asker = api_asker(api)
     # Several questions are about the same company, which is looked up only once.
     companies: dict[str, list[dict[str, Any]]] = {}
     results = []
     for question in questions:
-        result = _evaluate_question(api, question, companies, limit, ask)
+        result = _evaluate_question(api, question, companies, limit, asker if ask else None)
         for line in _lines_about(result):
             report(line)
         results.append(result)
@@ -235,11 +731,11 @@ def _evaluate_question(
     question: Question,
     companies: dict[str, list[dict[str, Any]]],
     limit: int,
-    ask: bool,
+    asker: Asker | None,
 ) -> Result:
     """Search for one question and, if wanted, have it answered. Problems end up in the result."""
     result = Result(question)
-    if not question.answerable and not ask:
+    if not question.answerable and asker is None:
         return result  # there is no right passage to look for
 
     try:
@@ -253,14 +749,14 @@ def _evaluate_question(
 
     if question.answerable:
         try:
-            result.found = _search(api, filing_id, question.question, limit)
+            result.passages = _search(api, filing_id, question.question, limit)
         except (Failed, *WRONG_SHAPE) as problem:
             result.error = _reason(problem)
-    if ask:
+    if asker is not None:
         # Asked even when the search above failed: the two are separate endpoints,
         # and one being switched off says nothing about the other.
         try:
-            result.answered, result.cited = _ask(api, filing_id, question.question)
+            result.answer = asker(filing_id, question.question)
         except (Failed, *WRONG_SHAPE) as problem:
             result.ask_error = _reason(problem)
     return result
@@ -281,19 +777,75 @@ def _ready_filing(
     raise Skipped(f"no {question.form_type} of {question.ticker} is ready. {SEED_HINT}")
 
 
-def _search(api: httpx2.Client, filing_id: int, question: str, limit: int) -> list[str]:
-    """The item of each passage the search finds, closest first."""
+def _search(api: httpx2.Client, filing_id: int, question: str, limit: int) -> list[Passage]:
+    """The passages the search finds, closest first."""
     found = _json(
         api, "GET", f"/filings/{filing_id}/search", params={"q": question, "limit": limit}
     )
-    return [passage["section_item"] for passage in found["results"]]
+    return [_passage(each) for each in found["results"]]
 
 
-def _ask(api: httpx2.Client, filing_id: int, question: str) -> tuple[bool, list[str]]:
-    """Whether the question was answered, and the item of each passage the answer cites."""
-    answer = _json(api, "POST", f"/filings/{filing_id}/ask", json={"question": question})
-    answered: bool = answer["answered"]
-    return answered, [citation["section_item"] for citation in answer["citations"]]
+def api_asker(api: httpx2.Client) -> Asker:
+    """Has questions answered by the API, as a visitor to the site would."""
+
+    def ask(filing_id: int, question: str) -> Answer:
+        answer = _json(api, "POST", f"/filings/{filing_id}/ask", json={"question": question})
+        answered: bool = answer["answered"]
+        text: str = answer["answer"]
+        return Answer(answered, text, tuple(_passage(cited) for cited in answer["citations"]))
+
+    return ask
+
+
+def asker_in_process(
+    sessions: Callable[[], AbstractContextManager["Session"]],
+    embedder: "Embedder",
+    answerer: "Answerer",
+    answer_question: Callable[["Session", "Embedder", "Answerer", int, str], "AskOut"],
+) -> Asker:
+    """Has questions answered by the app's own code, without going through the site.
+
+    That keeps a development run from using up the site's daily limit on
+    questions. Nothing is stored: the answering code only reads.
+    """
+    from fastapi import HTTPException
+
+    def ask(filing_id: int, question: str) -> Answer:
+        with sessions() as db:
+            try:
+                out = answer_question(db, embedder, answerer, filing_id, question)
+            except HTTPException as error:
+                raise Failed(str(error.detail)) from error
+        citations = tuple(
+            Passage(cited.passage_id, cited.section_item, cited.text) for cited in out.citations
+        )
+        return Answer(out.answered, out.answer, citations)
+
+    return ask
+
+
+def local_asker() -> Asker:
+    """The in-process asker built from the app's own settings. Raises Failed if it cannot be."""
+    # Imported here, not at the top: without --local this script needs no database
+    # and no model, only an API to talk to.
+    from fastapi import HTTPException
+
+    from app.ai import EmbeddingNotConfigured
+    from app.asking import answer_question
+    from app.db import SessionLocal
+    from app.deps import get_answerer, get_embedder
+
+    try:
+        embedder, answerer = get_embedder(), get_answerer()
+    except HTTPException as error:
+        raise Failed(str(error.detail)) from error
+    except EmbeddingNotConfigured as error:
+        raise Failed(str(error)) from error
+    return asker_in_process(SessionLocal, embedder, answerer, answer_question)
+
+
+def _passage(found: dict[str, Any]) -> Passage:
+    return Passage(found["passage_id"], found["section_item"], found["text"])
 
 
 def _json(api: httpx2.Client, method: str, path: str, **kwargs: Any) -> Any:
@@ -338,6 +890,8 @@ def _lines_about(result: Result) -> list[str]:
         verdict = "MISS"
     else:
         verdict = f"hit at {result.rank}"
+    if result.points_in_passages is not None:
+        notes.append(f"passages found mention points: {result.points_in_passages}")
 
     if result.ask_error is not None:
         notes.append(f"asked: failed. {result.ask_error}")
@@ -346,6 +900,15 @@ def _lines_about(result: Result) -> list[str]:
         notes.append(f"asked: answered, citing {cited}")
     elif result.answered is False:
         notes.append("asked: not found in this filing")
+    if result.facts is not None:
+        notes.append(f"facts found: {result.facts}")
+    if result.grounding is not None and result.grounding.missing:
+        unsupported = ", ".join(result.grounding.missing)
+        notes.append(f"right but not supported by its citation: {unsupported}")
+    if result.points is not None:
+        notes.append(f"points covered: {result.points}")
+    if result.passed is not None:
+        notes.append("passed" if result.passed else "FAILED")
 
     question = result.question
     first = f"{question.ticker:<5} {verdict:<9} {_shorten(question.question)}"
@@ -368,13 +931,31 @@ def _limit(value: str) -> int:
     return int(value)
 
 
+def _kinds(value: str) -> list[str]:
+    kinds = [kind.strip() for kind in value.split(",")]
+    if not all(kind in KINDS for kind in kinds):
+        raise argparse.ArgumentTypeError(f"must be one or more of {', '.join(KINDS)}")
+    return kinds
+
+
+def _saved_run(path: str) -> dict[str, Any]:
+    try:
+        run: dict[str, Any] = json.loads(Path(path).read_text(encoding="utf-8"))
+        if not {"summary", "questions"} <= run.keys():
+            raise ValueError("not a saved run")
+    except (OSError, ValueError, *WRONG_SHAPE) as error:
+        raise argparse.ArgumentTypeError(f"{path} is not a run saved with --json") from error
+    return run
+
+
 def main(
     arguments: Sequence[str] | None = None,
     transport: httpx2.BaseTransport | None = None,  # tests pass a fake API here
+    build_local_asker: Callable[[], Asker] = local_asker,  # and a fake answerer here
 ) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m app.evaluate",
-        description="Measure how often a question leads to the right part of a filing.",
+        description="Measure how well questions about a filing are found and answered.",
     )
     parser.add_argument(
         "--api-url",
@@ -394,11 +975,62 @@ def main(
         help="also have every question answered and check the answers. Slow on a laptop, "
         "and each question counts towards the site's daily limit on questions",
     )
+    parser.add_argument(
+        "--local",
+        action="store_true",
+        help="like --ask, but answer in this process with the app's own code and settings, "
+        "so nothing counts towards the site's daily limit. Needs the database and the model",
+    )
+    parser.add_argument(
+        "--only",
+        type=_kinds,
+        metavar="KIND[,KIND]",
+        help=f"evaluate only questions of these kinds: {', '.join(KINDS)}",
+    )
+    parser.add_argument(
+        "--json",
+        type=Path,
+        metavar="PATH",
+        help="also write every question's result and the summary numbers to this file",
+    )
+    parser.add_argument(
+        "--compare",
+        type=_saved_run,
+        nargs=2,
+        metavar=("OLD.json", "NEW.json"),
+        help="evaluate nothing: print what changed between two runs saved with --json",
+    )
     options = parser.parse_args(arguments)
+
+    if options.compare:
+        for line in compare_runs(*options.compare):
+            print(line)
+        return 0
+
+    questions = load_questions()
+    if options.only:
+        questions = [question for question in questions if question.kind in options.only]
+    ask = options.ask or options.local
+    asker = None
+    if options.local:
+        try:
+            asker = build_local_asker()
+        except Failed as problem:
+            print(f"Questions cannot be answered in this process: {problem}")
+            return 1
 
     # The timeout is long because a model running on a laptop can take minutes to answer.
     with httpx2.Client(base_url=options.api_url, timeout=600.0, transport=transport) as api:
-        results = evaluate(api, load_questions(), limit=options.limit, ask=options.ask)
+        results = evaluate(api, questions, limit=options.limit, ask=ask, asker=asker)
+    if options.json:
+        run = run_as_json(results, options.limit, ask, options.local)
+        try:
+            options.json.write_text(json.dumps(run, indent=2, ensure_ascii=False), encoding="utf-8")
+        except OSError as error:
+            # The report above is already printed, so only the file is lost.
+            print(f"\nThe results could not be saved to {options.json}: {error}")
+            return 1
+        print(f"\nSaved to {options.json}")
     if anything_evaluated(results):
         return 0
     print("Nothing could be evaluated. The reasons are listed above.")

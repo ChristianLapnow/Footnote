@@ -2,14 +2,21 @@
   {
     "ticker": "UAL",
     "form_type": "10-K",
+    "kind": "number",
     "question": "How many people work for the airline, and how many of them belong to a union?",
     "expected_items": ["Item 1"],
     "answerable": true,
-    "why": "Item 1 (Business): the form requires a description of the workforce there, including the number of employees."
+    "why": "Item 1 (Business): the form requires a description of the workforce there, including the number of employees.",
+    "expected_facts": [
+      { "name": "number of employees", "any_of": ["113,200"] },
+      { "name": "share represented by unions", "any_of": ["83%"] }
+    ],
+    "source_quote": "had approximately 113,200 employees, of whom approximately 83% were represented by various U.S. labor organizations"
   },
   {
     "ticker": "MSI",
     "form_type": "10-K",
+    "kind": "specific",
     "question": "What are the company's main lines of business, and what does each one sell?",
     "expected_items": ["Item 1"],
     "answerable": true,
@@ -18,6 +25,7 @@
   {
     "ticker": "ULTA",
     "form_type": "10-K",
+    "kind": "specific",
     "question": "Which other shops and websites is the company up against for the same customers?",
     "expected_items": ["Item 1", "Item 1A"],
     "answerable": true,
@@ -26,6 +34,7 @@
   {
     "ticker": "UAL",
     "form_type": "10-K",
+    "kind": "specific",
     "question": "What would it do to the airline if jet fuel suddenly became much more expensive?",
     "expected_items": ["Item 1A", "Item 7A"],
     "answerable": true,
@@ -34,6 +43,7 @@
   {
     "ticker": "ABBV",
     "form_type": "10-K",
+    "kind": "specific",
     "question": "How could the company be hurt when patents on its best-selling medicines run out?",
     "expected_items": ["Item 1A"],
     "answerable": true,
@@ -42,6 +52,7 @@
   {
     "ticker": "ADM",
     "form_type": "10-K",
+    "kind": "specific",
     "question": "How could bad weather or crop disease damage the company's business?",
     "expected_items": ["Item 1A"],
     "answerable": true,
@@ -50,6 +61,7 @@
   {
     "ticker": "ABT",
     "form_type": "10-K",
+    "kind": "specific",
     "question": "Who inside the company is responsible for protecting it against hackers, and how is the board kept informed?",
     "expected_items": ["Item 1C"],
     "answerable": true,
@@ -58,6 +70,7 @@
   {
     "ticker": "MSI",
     "form_type": "10-K",
+    "kind": "specific",
     "question": "Where are the company's main offices and factories, and does it own or rent them?",
     "expected_items": ["Item 2"],
     "answerable": true,
@@ -66,6 +79,7 @@
   {
     "ticker": "ABBV",
     "form_type": "10-K",
+    "kind": "specific",
     "question": "Is the company being sued over anything important right now?",
     "expected_items": ["Item 3", "Item 8"],
     "answerable": true,
@@ -74,14 +88,20 @@
   {
     "ticker": "CME",
     "form_type": "10-K",
+    "kind": "specific",
     "question": "On which stock exchange can I buy the company's shares, and has it been buying back its own shares?",
     "expected_items": ["Item 5"],
     "answerable": true,
-    "why": "Item 5 (Market for the Registrant's Common Equity): the form requires the exchange the shares trade on and the company's own purchases of them there."
+    "why": "Item 5 (Market for the Registrant's Common Equity): the form requires the exchange the shares trade on and the company's own purchases of them there.",
+    "expected_facts": [
+      { "name": "the exchange", "any_of": ["nasdaq"] }
+    ],
+    "source_quote": "Our Class A common stock is currently listed on Nasdaq under the ticker symbol"
   },
   {
     "ticker": "MDLZ",
     "form_type": "10-K",
+    "kind": "specific",
     "question": "Did the company sell more this year than the year before, and what does it say were the reasons?",
     "expected_items": ["Item 7"],
     "answerable": true,
@@ -90,6 +110,7 @@
   {
     "ticker": "ULTA",
     "form_type": "10-K",
+    "kind": "specific",
     "question": "Does the company have enough cash and borrowing room to pay its bills over the coming year?",
     "expected_items": ["Item 7"],
     "answerable": true,
@@ -98,6 +119,7 @@
   {
     "ticker": "ABT",
     "form_type": "10-K",
+    "kind": "specific",
     "question": "How much would a big swing in foreign currencies change the company's results?",
     "expected_items": ["Item 7A", "Item 7"],
     "answerable": true,
@@ -106,6 +128,7 @@
   {
     "ticker": "MDLZ",
     "form_type": "10-K",
+    "kind": "specific",
     "question": "Did the top managers conclude that the company's checks on its own bookkeeping were working properly at the end of the year?",
     "expected_items": ["Item 9A"],
     "answerable": true,
@@ -114,6 +137,7 @@
   {
     "ticker": "UAL",
     "form_type": "10-K",
+    "kind": "unanswerable",
     "question": "What will the company's share price be on the last trading day of next year?",
     "expected_items": [],
     "answerable": false,
@@ -122,6 +146,7 @@
   {
     "ticker": "CME",
     "form_type": "10-K",
+    "kind": "unanswerable",
     "question": "What is the chief executive's favourite food?",
     "expected_items": [],
     "answerable": false,
@@ -130,6 +155,7 @@
   {
     "ticker": "ULTA",
     "form_type": "10-K",
+    "kind": "unanswerable",
     "question": "What will the weather be like at the company's head office tomorrow?",
     "expected_items": [],
     "answerable": false,
@@ -138,9 +164,350 @@
   {
     "ticker": "ADM",
     "form_type": "10-K",
+    "kind": "unanswerable",
     "question": "How much does its privately owned rival Cargill pay each of its own employees?",
     "expected_items": [],
     "answerable": false,
     "why": "Nowhere: a company reports on itself, and a private competitor's payroll is not public."
+  },
+  {
+    "ticker": "ULTA",
+    "form_type": "10-K",
+    "kind": "number",
+    "question": "How many stores did the company operate at the end of the fiscal year?",
+    "expected_items": ["Item 2", "Item 7", "Item 8"],
+    "answerable": true,
+    "why": "Item 2 lists the shops a retailer runs. Items 7 and 8 are accepted too, because both repeat the count when they describe the business.",
+    "expected_facts": [
+      { "name": "number of stores", "any_of": ["1,591"] }
+    ],
+    "source_quote": "As of January 31, 2026, we operated 1,591 retail stores"
+  },
+  {
+    "ticker": "ABT",
+    "form_type": "10-K",
+    "kind": "number",
+    "question": "How many people does the company employ, and what share of them work outside the United States?",
+    "expected_items": ["Item 1"],
+    "answerable": true,
+    "why": "Item 1 (Business): the form requires the number of employees in the description of the workforce there.",
+    "expected_facts": [
+      { "name": "number of employees", "any_of": ["115,000", "115 thousand"] },
+      { "name": "share outside the United States", "any_of": ["69%"] }
+    ],
+    "source_quote": "As of December 31, 2025, Abbott employed approximately 115,000 people, 69% of whom were employed outside of the U.S."
+  },
+  {
+    "ticker": "MDLZ",
+    "form_type": "10-K",
+    "kind": "number",
+    "question": "In how many countries are the company's products sold, and in about how many does it have operations of its own?",
+    "expected_items": ["Item 1", "Item 1A"],
+    "answerable": true,
+    "why": "Item 1 (Business) describes where the company sells and operates. Item 1A is accepted too, because it repeats both counts when it describes the dangers of working in many countries.",
+    "expected_facts": [
+      { "name": "countries where products are sold", "any_of": ["150"] },
+      { "name": "countries with operations", "any_of": ["80"] }
+    ],
+    "source_quote": "We sell our products in over 150 countries and have operations in approximately 80 countries"
+  },
+  {
+    "ticker": "CME",
+    "form_type": "10-K",
+    "kind": "number",
+    "question": "On an average day during the year, how many futures and options contracts changed hands?",
+    "expected_items": ["Item 1", "Item 7", "Item 8"],
+    "answerable": true,
+    "why": "Item 1 (Business) states the year's average daily volume. Items 7 and 8 are accepted too, because both give the same figure when they explain revenue.",
+    "expected_facts": [
+      { "name": "average daily volume in millions of contracts", "any_of": ["28.1"] }
+    ],
+    "source_quote": "In 2025, CME Group futures and options had record average daily volume (ADV) of 28.1 million contracts."
+  },
+  {
+    "ticker": "ABBV",
+    "form_type": "10-K",
+    "kind": "number",
+    "question": "What share of the company's total sales came from its two biggest medicines together, and which two medicines are they?",
+    "expected_items": ["Item 1A"],
+    "answerable": true,
+    "why": "Item 1A (Risk Factors): depending on two products is set out as a danger there, and that is the only place the combined share is given.",
+    "expected_facts": [
+      { "name": "combined share of net revenues", "any_of": ["42%"] },
+      { "name": "first medicine", "any_of": ["skyrizi"] },
+      { "name": "second medicine", "any_of": ["rinvoq"] }
+    ],
+    "source_quote": "Skyrizi and Rinvoq each represented greater than 10% of AbbVie's total net revenues and, in aggregate, these products accounted for approximately 42% of total net revenues in 2025."
+  },
+  {
+    "ticker": "MSI",
+    "form_type": "10-K",
+    "kind": "number",
+    "question": "How large was the company's total backlog of orders at the end of the year?",
+    "expected_items": ["Item 1", "Item 7"],
+    "answerable": true,
+    "why": "Item 1 (Business) gives the backlog in a table, which makes this a hard one: tables are stored as flattened lines of text. Item 7 is accepted too, because it discusses the same total.",
+    "expected_facts": [
+      { "name": "total backlog", "any_of": ["15,742", "15.742 billion", "15.74 billion", "15.7 billion", "15.7bn", "15.7b"] }
+    ],
+    "source_quote": "$15,742 | $14,697"
+  },
+  {
+    "ticker": "ABT",
+    "form_type": "10-K",
+    "kind": "number",
+    "question": "How many manufacturing sites does the company's medical devices business use?",
+    "expected_items": ["Item 2"],
+    "answerable": true,
+    "why": "Item 2 lists the factories by line of business in a table, which makes this a hard one: tables are stored as flattened lines of text.",
+    "expected_facts": [
+      { "name": "manufacturing sites for medical devices", "any_of": ["33"] }
+    ],
+    "source_quote": "Medical Devices 33"
+  },
+  {
+    "ticker": "UAL",
+    "form_type": "10-K",
+    "kind": "number",
+    "question": "What was the airline's total operating revenue for the year?",
+    "expected_items": ["Item 7", "Item 8"],
+    "answerable": true,
+    "why": "Item 7 compares the year's revenue with the year before, and Item 8 holds the income statement. Both give the total in a table, which makes this a hard one.",
+    "expected_facts": [
+      { "name": "total operating revenue", "any_of": ["59,070", "59.070 billion", "59.07 billion", "59.1 billion", "59.1bn", "59.1b"] }
+    ],
+    "source_quote": "Total operating revenue | $59,070 | $57,063 | $2,007 | 3.5"
+  },
+  {
+    "ticker": "MDLZ",
+    "form_type": "10-K",
+    "kind": "specific",
+    "question": "Which accounting firm audits the company's financial statements, and since what year has it done so?",
+    "expected_items": ["Item 8", "Item 9A"],
+    "answerable": true,
+    "why": "Item 8 holds the auditor's signed report, which says how long the firm has served. Item 9A is accepted too, because it names the firm that audited the internal controls.",
+    "expected_facts": [
+      { "name": "the audit firm", "any_of": ["pricewaterhousecoopers", "pwc"] },
+      { "name": "auditor since", "any_of": ["2001"] }
+    ],
+    "source_quote": "We have served as the Company’s auditor since 2001."
+  },
+  {
+    "ticker": "MSI",
+    "form_type": "10-K",
+    "kind": "specific",
+    "question": "In which state is the company incorporated, and in which city are its principal executive offices?",
+    "expected_items": ["Item 1", "Item 2"],
+    "answerable": true,
+    "why": "Item 1 (Business) says where the company is incorporated and where its head office is. Item 2 is accepted too, because it lists the head office among the buildings.",
+    "expected_facts": [
+      { "name": "state of incorporation", "any_of": ["delaware"] },
+      { "name": "city of the head office", "any_of": ["chicago"] }
+    ],
+    "source_quote": "We are incorporated under the laws of the State of Delaware as the successor to an Illinois corporation, Motorola, Inc., organized in 1928."
+  },
+  {
+    "ticker": "ABBV",
+    "form_type": "10-K",
+    "kind": "specific",
+    "question": "In what year did the company become an independent, publicly traded company, and which company was it split off from?",
+    "expected_items": ["Item 1", "Item 8"],
+    "answerable": true,
+    "why": "Item 1 (Business) opens with the company's history. Item 8 is accepted too, because the first note to the financial statements repeats it.",
+    "expected_facts": [
+      { "name": "year of independence", "any_of": ["2013"] },
+      { "name": "former parent", "any_of": ["abbott"] }
+    ],
+    "source_quote": "On January 1, 2013, AbbVie became an independent, publicly-traded company as a result of the distribution by Abbott Laboratories (Abbott) of 100% of the outstanding common stock of AbbVie to Abbott's shareholders."
+  },
+  {
+    "ticker": "ADM",
+    "form_type": "10-K",
+    "kind": "specific",
+    "question": "What are the names of the segments the company reports its results in?",
+    "expected_items": ["Item 1", "Item 7", "Item 8"],
+    "answerable": true,
+    "why": "Item 1 (Business) must describe the segments. Items 7 and 8 are accepted too, because both name them again before giving each one's results.",
+    "expected_facts": [
+      { "name": "first segment", "any_of": ["ag services and oilseeds", "ag services & oilseeds"] },
+      { "name": "second segment", "any_of": ["carbohydrate solutions"] },
+      { "name": "third segment", "any_of": ["nutrition"] }
+    ],
+    "source_quote": "The Company’s operations are organized, managed, and classified into three reportable segments: Ag Services and Oilseeds, Carbohydrate Solutions, and Nutrition."
+  },
+  {
+    "ticker": "ULTA",
+    "form_type": "10-K",
+    "kind": "specific",
+    "question": "How does the company decide on which day its financial year ends?",
+    "expected_items": ["Item 7", "Item 8"],
+    "answerable": true,
+    "why": "Item 7 defines the fiscal year before it compares the years, and the accounting policies in Item 8 define it again.",
+    "expected_facts": [
+      { "name": "day of the week", "any_of": ["saturday"] },
+      { "name": "date it is closest to", "any_of": ["january 31"] }
+    ],
+    "source_quote": "Our fiscal years are the 52- or 53-week periods ending on the Saturday closest to January 31 each year."
+  },
+  {
+    "ticker": "UAL",
+    "form_type": "10-K",
+    "kind": "broad",
+    "question": "What are the main risks to the business?",
+    "expected_items": ["Item 1A"],
+    "answerable": true,
+    "why": "Item 1A (Risk Factors) sets out dozens of dangers over some eighty passages. A good answer names the big ones, and no single passage holds them all.",
+    "expected_points": [
+      { "name": "fuel prices", "any_of": ["fuel"] },
+      { "name": "labour relations and unions", "any_of": ["labor", "labour", "union", "collective bargaining", "strike", "work stoppage"] },
+      { "name": "competition", "any_of": ["compet"] },
+      { "name": "the economy and demand for travel", "any_of": ["econom", "recession", "demand for air travel", "travel demand"] },
+      { "name": "technology failures and cyberattacks", "any_of": ["cyber", "technology", "data breach", "information systems", "outage"] },
+      { "name": "government regulation", "any_of": ["regulat", "faa"] },
+      { "name": "aircraft suppliers and deliveries", "any_of": ["boeing", "airbus", "supplier", "supply chain", "aircraft deliver", "delivery of aircraft", "deliveries of new aircraft", "aircraft orders"] }
+    ],
+    "source_quote": "Aircraft fuel has historically been the Company's most volatile operating expense"
+  },
+  {
+    "ticker": "ABBV",
+    "form_type": "10-K",
+    "kind": "broad",
+    "question": "What are the main risks to the business?",
+    "expected_items": ["Item 1A"],
+    "answerable": true,
+    "why": "Item 1A (Risk Factors) sets out the dangers one after another. A good answer names the big ones, and no single passage holds them all.",
+    "expected_points": [
+      { "name": "loss of patent protection, generics and biosimilars", "any_of": ["patent", "biosimilar", "generic", "exclusivity"] },
+      { "name": "pressure on drug prices", "any_of": ["pricing", "price", "reimbursement", "rebate", "cost-containment", "cost containment", "inflation reduction act"] },
+      { "name": "new medicines failing in development", "any_of": ["pipeline", "clinical trial", "research and development", "r&d", "new product", "product development", "fail to reach the market"] },
+      { "name": "manufacturing and supply problems", "any_of": ["manufactur", "supply", "supplier"] },
+      { "name": "government regulation", "any_of": ["regulat", "fda"] },
+      { "name": "lawsuits and product liability", "any_of": ["litigation", "lawsuit", "product liability", "legal proceeding", "legal claim"] },
+      { "name": "reliance on a few products", "any_of": ["skyrizi", "rinvoq", "humira", "two major products", "few products", "small number of products", "limited number of products", "key products"] }
+    ]
+  },
+  {
+    "ticker": "MDLZ",
+    "form_type": "10-K",
+    "kind": "broad",
+    "question": "How does the company make its money?",
+    "expected_items": ["Item 1", "Item 7", "Item 8"],
+    "answerable": true,
+    "why": "Item 1 (Business) describes what is sold, where and to whom over several pages. Items 7 and 8 are accepted too, because both describe where revenue comes from.",
+    "expected_points": [
+      { "name": "it is a snack company", "any_of": ["snack"] },
+      { "name": "chocolate", "any_of": ["chocolate"] },
+      { "name": "biscuits and baked snacks", "any_of": ["biscuit", "baked snack", "cookie", "cracker"] },
+      { "name": "well-known brands", "any_of": ["brand", "oreo", "cadbury", "milka", "ritz", "toblerone"] },
+      { "name": "sold around the world, by region", "any_of": ["150 countries", "latin america", "amea", "europe", "north america", "emerging markets", "around the world", "worldwide", "global"] },
+      { "name": "sold through shops and distributors", "any_of": ["supermarket", "retail", "wholesaler", "distributor", "convenience store", "club store", "e-commerce", "digital commerce", "direct-to-consumer"] }
+    ]
+  },
+  {
+    "ticker": "CME",
+    "form_type": "10-K",
+    "kind": "broad",
+    "question": "How does the company make its money?",
+    "expected_items": ["Item 1", "Item 7", "Item 8"],
+    "answerable": true,
+    "why": "Item 1 (Business) describes each line of business in turn. Items 7 and 8 are accepted too, because both explain the sources of revenue.",
+    "expected_points": [
+      { "name": "fees charged on trades", "any_of": ["fee"] },
+      { "name": "futures and options trading", "any_of": ["futures", "options", "derivative"] },
+      { "name": "clearing trades", "any_of": ["clearing", "clears"] },
+      { "name": "selling market data", "any_of": ["market data", "data services", "data products"] },
+      { "name": "cash markets (BrokerTec and EBS)", "any_of": ["brokertec", "ebs", "cash market", "fixed income"] },
+      { "name": "the kinds of products traded", "any_of": ["interest rate", "equity ind", "foreign exchange", "energy", "agricultur", "metal"] }
+    ]
+  },
+  {
+    "ticker": "ABT",
+    "form_type": "10-K",
+    "kind": "broad",
+    "question": "What were the main reasons results changed this year?",
+    "expected_items": ["Item 7"],
+    "answerable": true,
+    "why": "Item 7 (Management's Discussion and Analysis) explains the year business by business, so the reasons are spread over many passages.",
+    "expected_points": [
+      { "name": "growth in medical devices", "any_of": ["medical device"] },
+      { "name": "diabetes care and glucose monitors", "any_of": ["diabetes", "glucose", "cgm", "libre"] },
+      { "name": "falling sales of COVID-19 tests", "any_of": ["covid"] },
+      { "name": "weak diagnostics market in China", "any_of": ["china", "volume-based procurement"] },
+      { "name": "growth in established pharmaceuticals", "any_of": ["pharmaceutical"] },
+      { "name": "nutrition: higher prices, lower volumes", "any_of": ["nutrition"] },
+      { "name": "better operating margin", "any_of": ["margin"] }
+    ]
+  },
+  {
+    "ticker": "ADM",
+    "form_type": "10-K",
+    "kind": "broad",
+    "question": "What were the main reasons results changed this year?",
+    "expected_items": ["Item 7"],
+    "answerable": true,
+    "why": "Item 7 (Management's Discussion and Analysis) explains the year segment by segment, so the reasons are spread over many passages.",
+    "expected_points": [
+      { "name": "squeezed margins", "any_of": ["margin"] },
+      { "name": "trade policy and tariffs", "any_of": ["trade", "tariff"] },
+      { "name": "biofuel policy", "any_of": ["biofuel", "biodiesel", "45z", "renewable"] },
+      { "name": "large supplies of grain and oilseeds", "any_of": ["global supplies", "supplies of grain", "supply", "supplies", "commodity price"] },
+      { "name": "ethanol and carbohydrate solutions", "any_of": ["ethanol", "carbohydrate"] },
+      { "name": "the nutrition business", "any_of": ["nutrition", "flavor"] },
+      { "name": "impairment and restructuring charges", "any_of": ["impairment", "restructuring"] }
+    ]
+  },
+  {
+    "ticker": "ULTA",
+    "form_type": "10-K",
+    "kind": "broad",
+    "question": "What is the company's plan for growing the business?",
+    "expected_items": ["Item 1", "Item 7"],
+    "answerable": true,
+    "why": "Item 1 (Business) lays out the strategy over a dozen passages, priority by priority. Item 7 is accepted too, because its overview summarises the same plan.",
+    "expected_points": [
+      { "name": "opening more stores", "any_of": ["new store", "more stores", "store expansion", "store footprint", "store growth", "1,800"] },
+      { "name": "digital and online shopping", "any_of": ["digital", "e-commerce", "omnichannel", "online"] },
+      { "name": "the loyalty programme", "any_of": ["loyalty", "rewards"] },
+      { "name": "wellness products", "any_of": ["wellness"] },
+      { "name": "the online marketplace", "any_of": ["marketplace"] },
+      { "name": "expanding abroad", "any_of": ["international", "space nk", "mexico", "middle east", "united kingdom", "u.k."] },
+      { "name": "brands and exclusive products", "any_of": ["exclusive", "private label", "brand building", "brand partner", "merchandis", "assortment"] }
+    ]
+  },
+  {
+    "ticker": "MDLZ",
+    "form_type": "10-K",
+    "kind": "unanswerable",
+    "question": "What was the closing price of the company's shares on the last trading day of the year?",
+    "expected_items": [],
+    "answerable": false,
+    "why": "Nowhere: it sounds like something an annual report would say, but this one gives only the total market value of the shares at the end of June, never a share price at the year end."
+  },
+  {
+    "ticker": "ABT",
+    "form_type": "10-K",
+    "kind": "unanswerable",
+    "question": "What total sales figure does management forecast for the coming year?",
+    "expected_items": [],
+    "answerable": false,
+    "why": "Nowhere: companies give that kind of guidance in earnings releases. This report says where it will invest next year, but puts no number on next year's sales."
+  },
+  {
+    "ticker": "MSI",
+    "form_type": "10-K",
+    "kind": "unanswerable",
+    "question": "How many two-way radios did the company sell during the year?",
+    "expected_items": [],
+    "answerable": false,
+    "why": "Nowhere: the report gives sales in dollars by segment and never the number of devices sold."
+  },
+  {
+    "ticker": "ABBV",
+    "form_type": "10-K",
+    "kind": "unanswerable",
+    "question": "How much was the chief executive paid in total for the year?",
+    "expected_items": [],
+    "answerable": false,
+    "why": "Nowhere in this filing: the item on executive pay only points to the proxy statement, a separate document filed later."
   }
 ]

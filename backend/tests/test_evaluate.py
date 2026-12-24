@@ -2,27 +2,76 @@
 
 import json
 import re
-from typing import Any
+from contextlib import nullcontext
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
 
 import httpx2
 import pytest
 
 from app.evaluate import (
+    KINDS,
     QUESTIONS_FILE,
+    Answer,
+    Check,
+    Fact,
+    Failed,
+    Passage,
     Question,
+    Result,
+    answer_numbers,
+    asker_in_process,
+    check_mentions,
+    compare_runs,
     evaluate,
+    grounding_check,
     hits_within,
     load_questions,
     main,
     mean_reciprocal_rank,
+    mentions,
+    normalise,
     out_of,
     rank_of_first_hit,
+    retrieval_numbers,
+    run_as_json,
+    summary_numbers,
 )
+from app.schemas import AskOut
 
 # The demo companies whose annual report is split into the items the form prescribes.
 # McDonald's and Hyatt are left out: the README's "Known limitations" says why.
 ALLOWED_TICKERS = {"UAL", "ABT", "ABBV", "MDLZ", "MSI", "CME", "ADM", "ULTA"}
-FIELDS = {"ticker", "form_type", "question", "expected_items", "answerable", "why"}
+FIELDS = {"ticker", "form_type", "kind", "question", "expected_items", "answerable", "why"}
+OPTIONAL_FIELDS = {"expected_facts", "expected_points", "source_quote"}
+
+# The 18 questions the evaluation started with. They are spelled out here so that
+# none of them can be reworded, by accident or to make a score look better.
+ORIGINAL_QUESTIONS = [
+    "How many people work for the airline, and how many of them belong to a union?",
+    "What are the company's main lines of business, and what does each one sell?",
+    "Which other shops and websites is the company up against for the same customers?",
+    "What would it do to the airline if jet fuel suddenly became much more expensive?",
+    "How could the company be hurt when patents on its best-selling medicines run out?",
+    "How could bad weather or crop disease damage the company's business?",
+    "Who inside the company is responsible for protecting it against hackers, "
+    "and how is the board kept informed?",
+    "Where are the company's main offices and factories, and does it own or rent them?",
+    "Is the company being sued over anything important right now?",
+    "On which stock exchange can I buy the company's shares, "
+    "and has it been buying back its own shares?",
+    "Did the company sell more this year than the year before, "
+    "and what does it say were the reasons?",
+    "Does the company have enough cash and borrowing room to pay its bills over the coming year?",
+    "How much would a big swing in foreign currencies change the company's results?",
+    "Did the top managers conclude that the company's checks on its own bookkeeping "
+    "were working properly at the end of the year?",
+    "What will the company's share price be on the last trading day of next year?",
+    "What is the chief executive's favourite food?",
+    "What will the weather be like at the company's head office tomorrow?",
+    "How much does its privately owned rival Cargill pay each of its own employees?",
+]
 
 
 # --- The question set -----------------------------------------------------------
@@ -33,13 +82,13 @@ def entries() -> list[dict[str, Any]]:
     return loaded
 
 
-def test_there_are_between_15_and_20_questions() -> None:
-    assert 15 <= len(entries()) <= 20
+def test_there_are_about_40_questions() -> None:
+    assert 38 <= len(entries()) <= 42
 
 
-def test_every_question_has_exactly_the_expected_fields() -> None:
+def test_every_question_has_the_expected_fields_and_no_others() -> None:
     for entry in entries():
-        assert set(entry) == FIELDS, entry
+        assert FIELDS <= set(entry) <= FIELDS | OPTIONAL_FIELDS, entry
         assert entry["question"].strip() and entry["why"].strip(), entry
 
 
@@ -60,12 +109,13 @@ def test_exactly_the_unanswerable_questions_expect_no_item() -> None:
         assert entry["answerable"] is bool(entry["expected_items"]), entry
 
 
-def test_four_questions_cannot_be_answered_from_a_filing() -> None:
-    assert sum(not entry["answerable"] for entry in entries()) == 4
+def test_seven_or_eight_questions_cannot_be_answered_from_a_filing() -> None:
+    assert 7 <= sum(not entry["answerable"] for entry in entries()) <= 8
 
 
-def test_no_question_is_asked_twice() -> None:
-    questions = [entry["question"].casefold() for entry in entries()]
+def test_no_question_is_asked_twice_about_the_same_company() -> None:
+    # The same broad question ("What are the main risks?") may be put to two companies.
+    questions = [(entry["ticker"], entry["question"].casefold()) for entry in entries()]
     assert len(set(questions)) == len(questions)
 
 
@@ -90,6 +140,87 @@ def test_the_file_loads_into_questions() -> None:
     questions = load_questions()
     assert len(questions) == len(entries())
     assert all(isinstance(question, Question) for question in questions)
+
+
+def test_the_original_18_questions_are_still_there_word_for_word() -> None:
+    assert [entry["question"] for entry in entries()[:18]] == ORIGINAL_QUESTIONS
+
+
+def test_every_question_has_a_kind_that_fits_it() -> None:
+    for entry in entries():
+        assert entry["kind"] in KINDS, entry
+        assert (entry["kind"] == "unanswerable") is (not entry["answerable"]), entry
+
+
+def test_every_kind_has_enough_questions() -> None:
+    kinds = [entry["kind"] for entry in entries()]
+    assert kinds.count("number") >= 8
+    assert 6 <= kinds.count("broad") <= 8
+    assert kinds.count("specific") >= 4
+
+
+def test_every_new_question_with_one_answer_says_which_facts_the_answer_must_state() -> None:
+    for entry in entries()[18:]:
+        if entry["kind"] in ("specific", "number"):
+            assert entry.get("expected_facts"), entry
+            assert entry.get("source_quote", "").strip(), entry
+
+
+def test_every_number_question_expects_a_figure() -> None:
+    for entry in entries():
+        if entry["kind"] == "number":
+            wordings = [word for fact in entry["expected_facts"] for word in fact["any_of"]]
+            assert any(re.search(r"\d", wording) for wording in wordings), entry
+
+
+def test_every_broad_question_lists_4_to_7_points_and_no_facts() -> None:
+    for entry in entries():
+        if entry["kind"] == "broad":
+            assert 4 <= len(entry["expected_points"]) <= 7, entry
+            assert "expected_facts" not in entry, entry
+        else:
+            assert "expected_points" not in entry, entry
+
+
+def test_unanswerable_questions_expect_no_facts_and_no_points() -> None:
+    for entry in entries():
+        if entry["kind"] == "unanswerable":
+            assert not OPTIONAL_FIELDS & set(entry), entry
+
+
+def test_facts_and_points_are_named_and_have_lower_case_wordings() -> None:
+    for entry in entries():
+        listed = entry.get("expected_facts", []) + entry.get("expected_points", [])
+        names = [fact["name"] for fact in listed]
+        assert len(set(names)) == len(names), entry
+        for fact in listed:
+            assert set(fact) == {"name", "any_of"}, entry
+            assert fact["name"].strip() and fact["any_of"], entry
+            for wording in fact["any_of"]:
+                assert wording.strip() and wording == wording.lower(), (entry, wording)
+
+
+def test_the_owner_s_own_example_is_in_the_set_with_fuel_among_its_points() -> None:
+    [risks] = [
+        entry
+        for entry in entries()
+        if entry["ticker"] == "UAL"
+        and entry["question"] == "What are the main risks to the business?"
+    ]
+    assert risks["kind"] == "broad"
+    assert {"name": "fuel prices", "any_of": ["fuel"]} in risks["expected_points"]
+
+
+def test_facts_and_points_are_loaded_with_the_question() -> None:
+    by_text = {(question.ticker, question.question): question for question in load_questions()}
+    stores = by_text[
+        "ULTA", "How many stores did the company operate at the end of the fiscal year?"
+    ]
+    assert stores.kind == "number"
+    assert stores.expected_facts == (Fact("number of stores", ("1,591",)),)
+    assert "1,591" in stores.source_quote
+    risks = by_text["UAL", "What are the main risks to the business?"]
+    assert Fact("fuel prices", ("fuel",)) in risks.expected_points
 
 
 # --- Scoring ----------------------------------------------------------------------
@@ -139,6 +270,393 @@ def test_a_count_is_shown_with_its_percentage() -> None:
     assert out_of(14, 14) == "14 of 14 (100%)"
 
 
+# --- Checking what an answer says ------------------------------------------------
+
+
+def test_text_is_compared_without_case_extra_spaces_or_thousands_separators() -> None:
+    assert normalise("About  103,300\nEmployees") == "about 103300 employees"
+    assert normalise("$1,234,567 in total") == "$1234567 in total"
+    assert normalise("the Company’s auditor") == "the company's auditor"
+    # A comma that is not a thousands separator stays.
+    assert normalise("In 2025, 150 countries") == "in 2025, 150 countries"
+
+
+def test_percent_is_the_same_however_it_is_written() -> None:
+    assert normalise("42 percent") == normalise("42 %") == normalise("42 per cent") == "42%"
+
+
+def test_a_number_is_found_whether_or_not_it_has_separators() -> None:
+    assert mentions("It had 103300 employees.", "103,300")
+    assert mentions("It had 103,300 employees.", "103300")
+    assert mentions("Revenue was $59.1 billion.", "59.1 billion")
+    assert mentions("About 69 percent work abroad.", "69%")
+    assert mentions("It uses 33.", "33")  # the full stop ends the sentence, not the number
+
+
+def test_a_number_is_not_found_inside_a_different_number() -> None:
+    assert not mentions("It has 2,033 sites.", "33")
+    assert not mentions("It has 330 sites.", "33")
+    assert not mentions("It has 33.5 sites on average.", "33")
+    assert not mentions("It grew 1.80 percent.", "80")
+    assert not mentions("It had 1,103,300 employees.", "103,300")
+    assert not mentions("Sales were $159.1 billion.", "59.1 billion")
+
+
+def test_words_are_found_whatever_their_case_and_inside_longer_words() -> None:
+    assert mentions("Audited by PricewaterhouseCoopers LLP", "pricewaterhousecoopers")
+    assert mentions("its labor unions", "union")
+    assert not mentions("its pilots", "union")
+    assert not mentions("anything at all", "")
+
+
+def fact(name: str, *wordings: str) -> Fact:
+    return Fact(name, wordings)
+
+
+def test_every_fact_must_be_in_the_answer_in_one_of_its_wordings() -> None:
+    facts = [fact("revenue", "59,070", "59.1 billion"), fact("growth", "3.5%")]
+
+    assert check_mentions("Revenue was $59.1 billion, up 3.5 percent [1].", facts) == Check(
+        met=("revenue", "growth"), missing=()
+    )
+    assert check_mentions("Revenue was $59,070 million [1].", facts) == Check(
+        met=("revenue",), missing=("growth",)
+    )
+    assert check_mentions("Revenue rose [1].", facts) == Check(
+        met=(), missing=("revenue", "growth")
+    )
+
+
+def test_a_check_counts_what_was_met_and_names_what_was_missing() -> None:
+    assert str(Check(met=("a", "b"), missing=())) == "2 of 2"
+    assert str(Check(met=("a",), missing=("b", "c"))) == "1 of 3, missing: b, c"
+    assert Check(met=("a",), missing=("b", "c", "d")).share == 0.25
+    assert Check(met=(), missing=()).share == 0.0
+
+
+def cited(text: str, item: str = "Item 1", passage_id: int = 1) -> Passage:
+    return Passage(passage_id, item, text)
+
+
+def test_a_fact_is_grounded_when_a_cited_passage_contains_it_too() -> None:
+    facts = [fact("stores", "1,591")]
+    answer = Answer(True, "It ran 1,591 stores [1].", (cited("we operated 1,591 retail stores"),))
+
+    assert grounding_check(answer, facts) == Check(met=("stores",), missing=())
+
+
+def test_a_right_fact_whose_citation_does_not_contain_it_is_not_grounded() -> None:
+    facts = [fact("stores", "1,591")]
+    answer = Answer(True, "It ran 1,591 stores [1].", (cited("Stores are leased."),))
+
+    assert grounding_check(answer, facts) == Check(met=(), missing=("stores",))
+
+
+def test_any_cited_passage_and_any_wording_can_ground_a_fact() -> None:
+    facts = [fact("revenue", "59,070", "59.1 billion")]
+    # The answer rounds; the table it cites, second, has the exact figure.
+    citations = (cited("Fuel was cheaper."), cited("Total operating revenue | $59,070 | $57,063"))
+    answer = Answer(True, "Revenue was $59.1 billion [1][2].", citations)
+
+    assert grounding_check(answer, facts) == Check(met=("revenue",), missing=())
+
+
+def test_grounding_only_looks_at_facts_the_answer_states() -> None:
+    facts = [fact("stores", "1,591"), fact("states", "50")]
+    answer = Answer(True, "It ran 1,591 stores [1].", (cited("1,591 stores in 50 states"),))
+
+    assert grounding_check(answer, facts) == Check(met=("stores",), missing=())
+
+
+def result_of(
+    asked: Question,
+    answer: Answer | None = None,
+    found: list[Passage] | None = None,
+    ask_error: str | None = None,
+) -> Result:
+    return Result(asked, passages=found, answer=answer, ask_error=ask_error)
+
+
+def test_an_answer_with_every_fact_grounded_in_the_right_part_passes() -> None:
+    asked = question(facts=(fact("stores", "1,591"),), kind="number")
+    answer = Answer(True, "1,591 stores [1].", (cited("operated 1,591 stores", "Item 1A"),))
+
+    result = result_of(asked, answer)
+
+    assert result.facts == Check(met=("stores",), missing=())
+    assert result.failures == []
+    assert result.passed is True
+
+
+def test_each_thing_wrong_with_an_answer_is_named() -> None:
+    asked = question(facts=(fact("stores", "1,591"), fact("states", "50")), kind="number")
+    answer = Answer(True, "1,591 stores [1].", (cited("Stores are leased.", "Item 7"),))
+
+    result = result_of(asked, answer)
+
+    assert result.failures == [
+        "cites Item 7, not Item 1A",
+        "facts 1 of 2, missing: states",
+        "right but not supported by its citation: stores",
+    ]
+    assert result.passed is False
+
+
+def test_an_answerable_question_that_is_turned_down_fails() -> None:
+    result = result_of(question(), Answer(False, "Not found in this filing.", ()))
+
+    assert result.failures == ["not answered, though the filing can answer this"]
+    assert result.facts is None and result.points is None
+
+
+def test_an_unanswerable_question_passes_only_when_it_is_turned_down() -> None:
+    nowhere = question(expected=())
+
+    assert result_of(nowhere, Answer(False, "Not found in this filing.", ())).passed is True
+    made_up = result_of(nowhere, Answer(True, "It is $5 [1].", (cited("Anything."),)))
+    assert made_up.failures == ["answered, though no filing can answer this"]
+
+
+def test_a_question_that_was_not_asked_neither_passes_nor_fails() -> None:
+    assert result_of(question()).passed is None
+    failed = result_of(question(), ask_error="Asking is unavailable.")
+    assert failed.passed is False
+    assert failed.failures == ["asking failed: Asking is unavailable."]
+
+
+BROAD_POINTS = (
+    fact("fuel prices", "fuel"),
+    fact("unions", "union", "labor"),
+    fact("competition", "compet"),
+    fact("regulation", "regulat"),
+)
+
+
+def test_a_broad_answer_is_scored_by_the_share_of_points_it_mentions() -> None:
+    asked = question(points=BROAD_POINTS, kind="broad")
+    answer = Answer(
+        True, "Fuel costs, labor disputes and competitors [1].", (cited("x", "Item 1A"),)
+    )
+
+    result = result_of(asked, answer)
+
+    assert result.points == Check(
+        met=("fuel prices", "unions", "competition"), missing=("regulation",)
+    )
+    assert result.points.share == 0.75
+    assert result.passed is True  # most of the points are there, and the miss is still shown
+
+
+def test_a_broad_answer_that_covers_under_half_its_points_fails_and_says_what_is_missing() -> None:
+    asked = question(points=BROAD_POINTS, kind="broad")
+    answer = Answer(True, "Competition is fierce [1].", (cited("x", "Item 1A"),))
+
+    result = result_of(asked, answer)
+
+    assert result.failures == ["points 1 of 4, missing: fuel prices, unions, regulation"]
+
+
+def test_the_points_in_the_passages_found_show_what_the_search_gave_the_model() -> None:
+    asked = question(points=BROAD_POINTS, kind="broad")
+    found = [
+        cited("Competition is intense.", "Item 1A"),
+        cited("Our unions may strike.", "Item 1A"),
+    ]
+
+    result = result_of(asked, found=found)
+
+    assert result.points_in_passages == Check(
+        met=("unions", "competition"), missing=("fuel prices", "regulation")
+    )
+    assert result_of(question(), found=found).points_in_passages is None
+
+
+def answers_of_every_kind() -> list[Result]:
+    right_part = (cited("operated 1,591 stores", "Item 1A"),)
+    return [
+        # number: right and supported
+        result_of(
+            question("A", facts=(fact("stores", "1,591"),), kind="number"),
+            Answer(True, "1,591 stores [1].", right_part),
+            found=[cited("x", "Item 1A")],
+        ),
+        # number: right, but its citation does not have the figure
+        result_of(
+            question("B", facts=(fact("stores", "1,591"),), kind="number"),
+            Answer(True, "1,591 stores [1].", (cited("Stores are leased.", "Item 1A"),)),
+            found=[cited("x", "Item 7"), cited("x", "Item 1A")],
+        ),
+        # number: the wrong figure
+        result_of(
+            question("C", facts=(fact("stores", "1,591"),), kind="number"),
+            Answer(True, "1,400 stores [1].", right_part),
+            found=[cited("x", "Item 7")],
+        ),
+        # specific, with no facts to check
+        result_of(
+            question("D"), Answer(True, "Yes [1].", right_part), found=[cited("x", "Item 1A")]
+        ),
+        # broad: one point of four, and the search only found two
+        result_of(
+            question("E", points=BROAD_POINTS, kind="broad"),
+            Answer(True, "Competition [1].", right_part),
+            found=[cited("Competition and fuel.", "Item 1A")],
+        ),
+        # broad: not answered at all
+        result_of(
+            question("F", points=BROAD_POINTS, kind="broad"),
+            Answer(False, "Not found in this filing.", ()),
+            found=[cited("Fuel, unions, competitors, regulators.", "Item 1A")],
+        ),
+        result_of(question("G", expected=()), Answer(False, "Not found in this filing.", ())),
+        result_of(question("H", expected=()), Answer(True, "It is $5 [1].", right_part)),
+    ]
+
+
+def test_the_answer_numbers_count_each_check() -> None:
+    assert answer_numbers(answers_of_every_kind()) == {
+        "asked": 8,
+        "passed": 3,  # A, D and G
+        "answerable": 6,
+        "answered": 5,
+        "cite_right_part": 5,
+        "unanswerable": 2,
+        "turned_down": 1,
+        "with_facts": 3,
+        "all_facts_stated": 2,
+        "all_facts_supported": 1,
+        "with_points": 2,
+        "mean_points_covered": 0.125,  # a quarter for E, nothing for F
+    }
+
+
+def test_the_retrieval_numbers_include_how_many_points_the_passages_hold() -> None:
+    assert retrieval_numbers(answers_of_every_kind(), limit=5) == {
+        "questions": 6,
+        "found_first": 4,
+        "in_first_3": 5,
+        "in_first_5": 5,
+        "mean_reciprocal_rank": 0.75,  # (1 + 1/2 + 0 + 1 + 1 + 1) / 6
+        "mean_points_in_passages": 0.75,  # half for E, all for F
+    }
+
+
+def test_the_summary_has_every_number_overall_and_by_kind() -> None:
+    summary = summary_numbers(answers_of_every_kind(), limit=5, ask=True)
+
+    assert list(summary["answers"]) == ["all", "specific", "number", "broad", "unanswerable"]
+    assert summary["answers"]["number"]["passed"] == 1
+    assert summary["answers"]["broad"]["mean_points_covered"] == 0.125
+    assert summary["answers"]["unanswerable"]["turned_down"] == 1
+    # Nothing is searched for a question no filing can answer.
+    assert list(summary["retrieval"]) == ["all", "specific", "number", "broad"]
+    assert summary["retrieval"]["number"]["found_first"] == 1
+    assert "answers" not in summary_numbers(answers_of_every_kind(), limit=5, ask=False)
+
+
+# --- Saving a run and comparing two ----------------------------------------------
+
+
+def test_a_saved_run_has_the_summary_and_every_question_s_checks() -> None:
+    run = run_as_json(answers_of_every_kind(), limit=5, ask=True, local=True)
+
+    assert json.loads(json.dumps(run)) == run  # it is plain data that a file can hold
+    assert (run["limit"], run["asked"], run["answered_in_process"]) == (5, True, True)
+    assert run["summary"] == summary_numbers(answers_of_every_kind(), limit=5, ask=True)
+    unsupported = run["questions"][1]
+    assert unsupported == {
+        "ticker": "B",
+        "question": "What could go wrong at B?",
+        "kind": "number",
+        "answerable": True,
+        "expected_items": ["Item 1A"],
+        "skipped": None,
+        "error": None,
+        "rank": 2,
+        "found": [
+            {"passage_id": 1, "section_item": "Item 7"},
+            {"passage_id": 1, "section_item": "Item 1A"},
+        ],
+        "points_in_passages": None,
+        "ask_error": None,
+        "answered": True,
+        "answer": "1,591 stores [1].",
+        "citations": [{"passage_id": 1, "section_item": "Item 1A"}],
+        "cites_expected_item": True,
+        "facts": {"met": ["stores"], "missing": [], "share": 1.0},
+        "grounding": {"met": [], "missing": ["stores"], "share": 0.0},
+        "points": None,
+        "passed": False,
+        "failures": ["right but not supported by its citation: stores"],
+    }
+    assert run["questions"][4]["points"] == {
+        "met": ["competition"],
+        "missing": ["fuel prices", "unions", "regulation"],
+        "share": 0.25,
+    }
+
+
+def test_comparing_two_runs_shows_the_numbers_and_the_questions_that_changed() -> None:
+    old = run_as_json(answers_of_every_kind(), limit=5, ask=True, local=True)
+    better = answers_of_every_kind()
+    # B now cites a passage that has the figure, and E finds and mentions more.
+    better[1] = result_of(
+        question("B", facts=(fact("stores", "1,591"),), kind="number"),
+        Answer(True, "1,591 stores [1].", (cited("operated 1,591 stores", "Item 1A"),)),
+        found=[cited("x", "Item 1A")],
+    )
+    better[4] = result_of(
+        question("E", points=BROAD_POINTS, kind="broad"),
+        Answer(True, "Competition, fuel and unions [1].", (cited("x", "Item 1A"),)),
+        found=[cited("Competition and fuel.", "Item 1A")],
+    )
+    new = run_as_json(better, limit=5, ask=True, local=True)
+
+    lines = compare_runs(old, new)
+
+    assert lines[0] == "Summary numbers that changed:"
+    assert "  retrieval.all.found_first: 4 -> 5 (up)" in lines
+    assert "  answers.all.passed: 3 -> 5 (up)" in lines
+    assert "  answers.broad.mean_points_covered: 0.125 -> 0.375 (up)" in lines
+    assert not any("answers.unanswerable" in line for line in lines)
+    changed = lines[lines.index("Questions whose outcome changed:") + 1 :]
+    assert changed == [
+        "  B: What could go wrong at B?",
+        "      right part found at: 2 -> 1",
+        "      FAILED (right but not supported by its citation: stores) -> passed",
+        "      grounding: 0 -> 1 of 1",
+        "  E: What could go wrong at E?",
+        "      FAILED (points 1 of 4, missing: fuel prices, unions, regulation) -> passed",
+        "      points: 1 -> 3 of 4",
+    ]
+
+
+def test_comparing_a_run_with_itself_shows_no_change() -> None:
+    run = run_as_json(answers_of_every_kind(), limit=5, ask=True, local=False)
+
+    assert compare_runs(run, run) == [
+        "Summary numbers that changed:",
+        "  none",
+        "Questions whose outcome changed:",
+        "  none",
+    ]
+
+
+def test_comparing_runs_over_different_questions_says_which_are_in_only_one() -> None:
+    results = answers_of_every_kind()
+    old = run_as_json(results[:2], limit=5, ask=True, local=False)
+    new = run_as_json(results[1:3], limit=5, ask=True, local=False)
+
+    lines = compare_runs(old, new)
+
+    assert lines[-4:] == [
+        "  C: What could go wrong at C?",
+        "      only in the new run",
+        "  A: What could go wrong at A?",
+        "      only in the old run",
+    ]
+
+
 # --- Against a scripted API -------------------------------------------------------
 
 
@@ -151,6 +669,11 @@ class FakeApi:
         self.found: dict[int, list[str] | int] = {}
         # filing id -> (answered, the items of the passages cited), or an error status
         self.answers: dict[int, tuple[bool, list[str]] | int] = {}
+        # filing id -> what the passages found, the answer and the passages cited say,
+        # for the tests that care. The others get the same few words everywhere.
+        self.found_texts: dict[int, list[str]] = {}
+        self.answer_texts: dict[int, str] = {}
+        self.cited_texts: dict[int, list[str]] = {}
         self.requests: list[httpx2.Request] = []
 
     def add_filing(
@@ -184,7 +707,11 @@ class FakeApi:
             if isinstance(found, int):
                 return httpx2.Response(found, json={"detail": "Search is unavailable."})
             limit = int(request.url.params["limit"])
-            results = [passage(number, item) for number, item in enumerate(found[:limit], 1)]
+            texts = self.found_texts.get(int(match[1]), [])
+            results = [
+                passage(number, item, text_at(texts, number))
+                for number, item in enumerate(found[:limit], 1)
+            ]
             question = request.url.params["q"]
             return httpx2.Response(200, json={"question": question, "results": results})
         if (match := re.fullmatch(r"/filings/(\d+)/ask", path)) and request.method == "POST":
@@ -192,13 +719,16 @@ class FakeApi:
             if isinstance(answer, int):
                 return httpx2.Response(answer, json={"detail": "Asking is unavailable."})
             answered, cited = answer
+            texts = self.cited_texts.get(int(match[1]), [])
             citations = [
-                {"number": number, **passage(number, item)} for number, item in enumerate(cited, 1)
+                {"number": number, **passage(number, item, text_at(texts, number))}
+                for number, item in enumerate(cited, 1)
             ]
+            said = "An answer [1]." if answered else "Not found in this filing."
             body = {
                 "question": json.loads(request.content)["question"],
                 "answered": answered,
-                "answer": "An answer [1]." if answered else "Not found in this filing.",
+                "answer": self.answer_texts.get(int(match[1]), said),
                 "citations": citations,
             }
             return httpx2.Response(200, json=body)
@@ -208,19 +738,28 @@ class FakeApi:
         return [f"{request.method} {request.url.path}" for request in self.requests]
 
 
-def passage(number: int, item: str) -> dict[str, Any]:
+def text_at(texts: list[str], number: int) -> str:
+    return texts[number - 1] if number <= len(texts) else "Some text."
+
+
+def passage(number: int, item: str, text: str = "Some text.") -> dict[str, Any]:
     return {
         "passage_id": number,
         "section_id": number,
         "section_item": item,
         "section_title": "A title",
-        "text": "Some text.",
+        "text": text,
         "score": 0.5,
     }
 
 
 def question(
-    ticker: str = "EXMP", expected: tuple[str, ...] = ("Item 1A",), text: str = ""
+    ticker: str = "EXMP",
+    expected: tuple[str, ...] = ("Item 1A",),
+    text: str = "",
+    facts: tuple[Fact, ...] = (),
+    points: tuple[Fact, ...] = (),
+    kind: str = "",
 ) -> Question:
     """A question the filing can answer, or one it cannot when nothing is expected."""
     return Question(
@@ -230,6 +769,9 @@ def question(
         expected_items=expected,
         answerable=bool(expected),
         why="For a test.",
+        kind=kind or ("specific" if expected else "unanswerable"),
+        expected_facts=facts,
+        expected_points=points,
     )
 
 
@@ -422,7 +964,8 @@ def test_with_ask_answers_and_refusals_are_counted() -> None:
     assert [result.answered for result in results] == [True, True, False, False, True]
     assert "      asked: answered, citing Item 7, Item 1A" in lines
     assert "      asked: not found in this filing" in lines
-    assert lines[lines.index("Answers:") + 1 :] == [
+    answers = lines.index("Answers:")
+    assert lines[answers + 1 : answers + 4] == [
         "  questions the filing can answer that got an answer:   2 of 3 (67%)",
         "  of those, answers that cite the right part:           1 of 2 (50%)",
         "  questions it cannot answer that were turned down:     1 of 2 (50%)",
@@ -479,6 +1022,169 @@ def test_an_answer_in_an_unexpected_shape_is_reported_instead_of_crashing() -> N
     assert result.error == "the API answered in a form this script does not understand"
 
 
+def test_with_ask_the_facts_and_their_grounding_are_reported_for_each_answer() -> None:
+    api = FakeApi()
+    for filing_id, ticker in enumerate(["GOOD", "LOOSE"], 1):
+        api.add_filing(ticker, filing_id)
+        api.found[filing_id] = ["Item 1A"]
+        api.answers[filing_id] = (True, ["Item 1A"])
+        api.answer_texts[filing_id] = "It ran 1,591 stores [1]."
+    api.cited_texts[1] = ["we operated 1,591 retail stores"]
+    api.cited_texts[2] = ["Most stores are leased."]
+    facts = (fact("stores", "1,591"), fact("states", "50"))
+    questions = [
+        question("GOOD", facts=facts[:1], kind="number"),
+        question("LOOSE", facts=facts, kind="number"),
+    ]
+    lines: list[str] = []
+
+    good, loose = evaluate(api.client(), questions, ask=True, report=lines.append)
+
+    assert good.passed is True
+    assert loose.passed is False
+    assert "      facts found: 1 of 1" in lines
+    assert "      facts found: 1 of 2, missing: states" in lines
+    assert "      right but not supported by its citation: stores" in lines
+    assert "  answers that state every expected fact:               1 of 2 (50%)" in lines
+    assert "  of those, every fact is in a cited passage:           1 of 1 (100%)" in lines
+    assert lines[lines.index("Passed every check, by kind:") + 1 :] == [
+        "  all:            1 of 2 (50%)",
+        "  number:         1 of 2 (50%)",
+        "Failures:",
+        "  LOOSE (number): What could go wrong at LOOSE?",
+        "      facts 1 of 2, missing: states",
+        "      right but not supported by its citation: stores",
+    ]
+
+
+def test_a_broad_question_shows_what_the_search_found_and_what_the_answer_covered() -> None:
+    api = FakeApi()
+    api.add_filing("EXMP", 7)
+    api.found[7] = ["Item 1A", "Item 1A"]
+    api.found_texts[7] = ["Competition is intense.", "Our unions may strike."]
+    api.answers[7] = (True, ["Item 1A"])
+    api.answer_texts[7] = "Competition is the main danger [1]."
+    asked = question(points=BROAD_POINTS, kind="broad")
+    lines: list[str] = []
+
+    [result] = evaluate(api.client(), [asked], ask=True, report=lines.append)
+
+    assert result.passed is False
+    assert "      passages found mention points: 2 of 4, missing: fuel prices, regulation" in lines
+    assert "      points covered: 1 of 4, missing: fuel prices, unions, regulation" in lines
+    assert (
+        "  broad questions: 50% of the expected points appear in the passages found, on average"
+        in lines
+    )
+    assert "  broad questions, expected points covered on average:  25% (over 1)" in lines
+
+
+def test_the_search_is_also_scored_by_kind_when_there_is_more_than_one_kind() -> None:
+    api = FakeApi()
+    api.add_filing("ONE", 1)
+    api.add_filing("TWO", 2)
+    api.found[1] = ["Item 1A"]
+    api.found[2] = ["Item 7", "Item 1A"]
+    questions = [question("ONE"), question("TWO", facts=(fact("a", "1"),), kind="number")]
+    lines: list[str] = []
+
+    evaluate(api.client(), questions, report=lines.append)
+
+    assert lines[lines.index("  by kind:") + 1 :] == [
+        "    specific  found first 1 of 1 (100%); among the first 5 1 of 1 (100%); MRR 1.00",
+        "    number    found first 0 of 1 (0%); among the first 5 1 of 1 (100%); MRR 0.50",
+    ]
+
+
+def test_when_every_answer_passes_the_report_says_there_are_no_failures() -> None:
+    api = FakeApi()
+    api.add_filing("EXMP", 7)
+    api.found[7] = ["Item 1A"]
+    api.answers[7] = (True, ["Item 1A"])
+    lines: list[str] = []
+
+    evaluate(api.client(), [question()], ask=True, report=lines.append)
+
+    assert lines[-1] == "Failures: none"
+
+
+# --- Answering in this process, not through the site ------------------------------
+
+
+def test_an_asker_can_stand_in_for_the_api_so_nothing_is_posted() -> None:
+    api = FakeApi()
+    api.add_filing("EXMP", 7)
+    api.found[7] = ["Item 1A"]
+    asked: list[tuple[int, str]] = []
+
+    def asker(filing_id: int, text: str) -> Answer:
+        asked.append((filing_id, text))
+        return Answer(True, "An answer [1].", (cited("Some text.", "Item 1A"),))
+
+    [result] = evaluate(api.client(), [question()], ask=True, report=lambda line: None, asker=asker)
+
+    assert asked == [(7, "What could go wrong at EXMP?")]
+    assert result.passed is True
+    assert api.paths() == ["GET /companies/EXMP", "GET /filings/7/search"]
+
+
+def test_an_asker_that_fails_is_recorded_like_an_api_that_fails() -> None:
+    api = FakeApi()
+    api.add_filing("EXMP", 7)
+
+    def asker(filing_id: int, text: str) -> Answer:
+        raise Failed("The model is not running.")
+
+    [result] = evaluate(api.client(), [question()], ask=True, report=lambda line: None, asker=asker)
+
+    assert result.ask_error == "The model is not running."
+
+
+def test_answering_in_process_calls_the_app_s_own_code_with_its_embedder_and_answerer() -> None:
+    calls: list[tuple[object, ...]] = []
+
+    def answer_question(
+        db: object, embedder: object, answerer: object, filing_id: int, text: str
+    ) -> AskOut:
+        calls.append((db, embedder, answerer, filing_id, text))
+        # Stand-ins with only the fields the script reads, so the test does not
+        # break when the app adds a field to its answers.
+        citation = SimpleNamespace(
+            passage_id=31, section_item="Item 2", text="we operated 1,591 retail stores"
+        )
+        out = SimpleNamespace(answered=True, answer="1,591 stores [1].", citations=[citation])
+        return cast(AskOut, out)
+
+    ask = asker_in_process(
+        lambda: nullcontext("a session"),  # type: ignore[arg-type]
+        "an embedder",  # type: ignore[arg-type]
+        "an answerer",  # type: ignore[arg-type]
+        answer_question,
+    )
+
+    assert ask(7, "How many stores?") == Answer(
+        True, "1,591 stores [1].", (Passage(31, "Item 2", "we operated 1,591 retail stores"),)
+    )
+    assert calls == [("a session", "an embedder", "an answerer", 7, "How many stores?")]
+
+
+def test_answering_in_process_turns_the_app_s_error_into_a_reason() -> None:
+    from fastapi import HTTPException
+
+    def answer_question(*arguments: object) -> AskOut:
+        raise HTTPException(502, "The model that writes answers could not be reached.")
+
+    ask = asker_in_process(
+        lambda: nullcontext("a session"),  # type: ignore[arg-type]
+        "an embedder",  # type: ignore[arg-type]
+        "an answerer",  # type: ignore[arg-type]
+        answer_question,
+    )
+
+    with pytest.raises(Failed, match="could not be reached"):
+        ask(7, "How many stores?")
+
+
 # --- The command line -----------------------------------------------------------
 
 
@@ -513,8 +1219,8 @@ def test_the_command_asks_every_question_when_told_to(
 
     assert exit_code == 0
     assert sum(path.endswith("/ask") for path in api.paths()) == len(entries())
-    # None of the fake's filings has an answer, so all four unanswerable ones are turned down.
-    assert "turned down:     4 of 4 (100%)" in capsys.readouterr().out
+    # None of the fake's filings has an answer, so every unanswerable one is turned down.
+    assert "turned down:     8 of 8 (100%)" in capsys.readouterr().out
 
 
 def test_the_command_fails_only_when_nothing_could_be_evaluated(
@@ -536,9 +1242,102 @@ def test_the_command_fails_only_when_nothing_could_be_evaluated(
     assert main([], transport=httpx2.MockTransport(one_ready.handle)) == 0
 
 
+def turn_everything_down(filing_id: int, text: str) -> Answer:
+    return Answer(False, "Not found in this filing.", ())
+
+
+def test_local_answers_in_this_process_and_never_posts_a_question_to_the_site(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    api = api_with_every_company_ready()
+    asked: list[str] = []
+
+    def asker(filing_id: int, text: str) -> Answer:
+        asked.append(text)
+        return turn_everything_down(filing_id, text)
+
+    exit_code = main(
+        ["--local"], transport=httpx2.MockTransport(api.handle), build_local_asker=lambda: asker
+    )
+
+    assert exit_code == 0
+    assert len(asked) == len(entries())
+    assert not any(path.startswith("POST") for path in api.paths())
+    assert "turned down:     8 of 8 (100%)" in capsys.readouterr().out
+
+
+def test_local_says_why_when_the_app_cannot_answer_in_this_process(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    api = api_with_every_company_ready()
+
+    def cannot() -> Any:
+        raise Failed("Answering questions is turned off on this server.")
+
+    exit_code = main(
+        ["--local"], transport=httpx2.MockTransport(api.handle), build_local_asker=cannot
+    )
+
+    assert exit_code == 1
+    assert "Answering questions is turned off" in capsys.readouterr().out
+    assert api.requests == []
+
+
+def test_only_keeps_the_questions_of_the_kinds_named(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    api = api_with_every_company_ready()
+    asked: list[str] = []
+
+    def asker(filing_id: int, text: str) -> Answer:
+        asked.append(text)
+        return turn_everything_down(filing_id, text)
+
+    main(
+        ["--local", "--only", "broad,unanswerable"],
+        transport=httpx2.MockTransport(api.handle),
+        build_local_asker=lambda: asker,
+    )
+
+    wanted = [e["question"] for e in entries() if e["kind"] in ("broad", "unanswerable")]
+    assert asked == wanted
+    printed = capsys.readouterr().out
+    assert "  broad:" in printed and "  unanswerable:" in printed
+    assert "  number:" not in printed
+
+
+def test_json_saves_the_run_and_compare_reads_two_of_them(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    api = api_with_every_company_ready()
+    old, new = tmp_path / "old.json", tmp_path / "new.json"
+
+    main(["--json", str(old)], transport=httpx2.MockTransport(api.handle))
+    for filing_id in range(1, len(ALLOWED_TICKERS) + 1):
+        api.found[filing_id] = ["Item 8", "Item 8"]  # the search now misses most questions
+    main(["--json", str(new)], transport=httpx2.MockTransport(api.handle))
+    capsys.readouterr()
+
+    saved = json.loads(old.read_text(encoding="utf-8"))
+    assert saved["asked"] is False
+    answerable = sum(entry["answerable"] for entry in entries())
+    assert saved["summary"]["retrieval"]["all"]["questions"] == answerable
+    assert len(saved["questions"]) == len(entries())
+
+    requests_before = len(api.requests)
+    assert main(["--compare", str(old), str(new)]) == 0
+    printed = capsys.readouterr().out
+    assert "retrieval.all.found_first:" in printed and "(down)" in printed
+    assert "right part found at: 1 -> missed" in printed
+    assert len(api.requests) == requests_before  # comparing asks nothing of anyone
+
+
 @pytest.mark.parametrize(
     "arguments",
     [
+        ["--only", "easy"],  # not a kind of question
+        ["--compare", "missing-old.json", "missing-new.json"],
+        ["--compare", "only-one.json"],
         ["--api-url", "localhost:8000"],  # no http:// or https://
         ["--limit", "0"],  # the API returns between 1 and 20 passages
         ["--limit", "21"],
@@ -550,3 +1349,17 @@ def test_the_command_refuses_arguments_that_are_not_what_they_should_be(
 ) -> None:
     with pytest.raises(SystemExit):
         main(arguments)
+
+
+def test_a_file_that_cannot_be_written_is_reported_instead_of_crashing(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    api = api_with_every_company_ready()
+    nowhere = tmp_path / "no-such-folder" / "run.json"
+
+    exit_code = main(["--json", str(nowhere)], transport=httpx2.MockTransport(api.handle))
+
+    assert exit_code == 1
+    printed = capsys.readouterr().out
+    assert "found first:" in printed  # the report itself was still printed
+    assert "could not be saved" in printed
