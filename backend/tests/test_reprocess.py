@@ -38,6 +38,9 @@ class BrokenEmbedder:
     def embed(self, texts: list[str]) -> list[list[float]]:
         raise EmbeddingError("the provider is down")
 
+    def embed_query(self, text: str) -> list[float]:
+        raise EmbeddingError("the provider is down")
+
 
 def test_a_ready_filing_is_split_again_from_its_saved_copy(
     client: TestClient, sec: FakeSec, db: Session

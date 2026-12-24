@@ -79,6 +79,12 @@ def test_fake_vectors_have_length_one() -> None:
     assert math.sqrt(sum(x * x for x in v)) == pytest.approx(1.0)
 
 
+def test_fake_embedder_gives_a_question_the_vector_it_gives_the_same_text() -> None:
+    fake = FakeEmbedder()
+
+    assert fake.embed_query("same") == fake.embed(["same"])[0]
+
+
 # --- Real providers, called over HTTP ---------------------------------------
 
 
@@ -108,6 +114,35 @@ def test_openai_request_asks_for_vectors_of_our_size() -> None:
     assert json.loads(request.content) == {
         "model": "text-embedding-3-small",
         "input": ["a text"],
+        "dimensions": EMBEDDING_DIMENSIONS,
+    }
+
+
+def test_voyage_is_told_when_a_text_is_a_question() -> None:
+    # Voyage embeds a question differently from the passages it is matched against.
+    provider = FakeProvider(ok(0.1))
+
+    for_question = provider.embedder("voyage", "voyage-4-lite").embed_query("a question")
+
+    [request] = provider.requests
+    assert json.loads(request.content) == {
+        "model": "voyage-4-lite",
+        "input": ["a question"],
+        "input_type": "query",
+        "output_dimension": EMBEDDING_DIMENSIONS,
+    }
+    assert for_question == vector(0.1)
+
+
+def test_openai_embeds_a_question_the_way_it_embeds_a_passage() -> None:
+    provider = FakeProvider(ok(0.1))
+
+    provider.embedder("openai", "text-embedding-3-small").embed_query("a question")
+
+    [request] = provider.requests
+    assert json.loads(request.content) == {
+        "model": "text-embedding-3-small",
+        "input": ["a question"],
         "dimensions": EMBEDDING_DIMENSIONS,
     }
 

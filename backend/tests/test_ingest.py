@@ -57,6 +57,9 @@ class BrokenEmbedder:
     def embed(self, texts: list[str]) -> list[list[float]]:
         raise EmbeddingError("the provider is down")
 
+    def embed_query(self, text: str) -> list[float]:
+        raise EmbeddingError("the provider is down")
+
 
 def test_ingesting_a_filing_makes_it_ready_to_read(client: TestClient, filing_id: int) -> None:
     started = client.post(f"/filings/{filing_id}/ingest")

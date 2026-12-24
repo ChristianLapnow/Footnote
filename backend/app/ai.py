@@ -6,8 +6,10 @@ OPENAI_API_KEY or VOYAGE_API_KEY), so switching provider is a settings change
 and not a code change. The rest of the app only knows the small Embedder
 interface below.
 
-Phase 1 needs embeddings only. The language model that answers questions in
-phase 2 will be added here behind the same kind of interface.
+Passages are embedded when a filing is ingested, and a reader's question is
+embedded when it is asked, so that the two can be compared. The language model
+that answers questions in phase 2 will be added here behind the same kind of
+interface.
 """
 
 import logging
@@ -43,7 +45,11 @@ class Embedder(Protocol):
     model: str  # stored next to each vector, so we always know what produced it
 
     def embed(self, texts: list[str]) -> list[list[float]]:
-        """Return one vector per text, in the same order."""
+        """Return one vector per passage, in the same order."""
+        ...
+
+    def embed_query(self, text: str) -> list[float]:
+        """Return the vector for a question, comparable with the vectors of passages."""
         ...
 
 
@@ -59,6 +65,9 @@ class FakeEmbedder:
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         return [self._vector(text) for text in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._vector(text)
 
     @staticmethod
     def _vector(text: str) -> list[float]:
@@ -76,6 +85,9 @@ class Provider:
     default_model: str
     # Extra request fields, including the one that asks for our vector size.
     options: dict[str, Any] = field(default_factory=dict)
+    # Fields that differ when the text is a question and not a passage. Some
+    # models embed the two differently so that a question lands near its answer.
+    query_options: dict[str, Any] = field(default_factory=dict)
 
 
 PROVIDERS = {
@@ -88,6 +100,7 @@ PROVIDERS = {
         url="https://api.voyageai.com/v1/embeddings",
         default_model="voyage-4-lite",
         options={"input_type": "document", "output_dimension": EMBEDDING_DIMENSIONS},
+        query_options={"input_type": "query"},
     ),
 }
 
@@ -111,7 +124,14 @@ class ApiEmbedder:
         )
 
     def embed(self, texts: list[str]) -> list[list[float]]:
-        payload = {"model": self.model, "input": texts, **self._provider.options}
+        return self._embed(texts, self._provider.options)
+
+    def embed_query(self, text: str) -> list[float]:
+        options = {**self._provider.options, **self._provider.query_options}
+        return self._embed([text], options)[0]
+
+    def _embed(self, texts: list[str], options: dict[str, Any]) -> list[list[float]]:
+        payload = {"model": self.model, "input": texts, **options}
         try:
             response = self._post(payload)
             # Each item says which text it belongs to; sort to be sure of the order.
