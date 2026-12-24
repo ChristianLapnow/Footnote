@@ -215,8 +215,10 @@ class Result:
     def points_in_passages(self) -> Check | None:
         """Which expected points appear anywhere in the passages the search found.
 
-        A point missing here could not have been in an answer written from these
-        passages: that miss is the search's doing, not the model's.
+        A point missing here was most likely the search's miss, not the model's.
+        It is a guide, not a bound: the model is given one passage more than the
+        search shows here, and for a question about risks the list of every
+        risk's heading as well.
         """
         if self.passages is None or not self.question.expected_points:
             return None
