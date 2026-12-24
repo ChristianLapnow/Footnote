@@ -36,6 +36,7 @@ def get_filing(filing_id: int, db: DbSession) -> FilingDetail:
         company_name=readable_name(company.name),
         company_tickers=company.tickers,
         sections=[SectionSummary.model_validate(section) for section in sections],
+        can_ask=get_settings().answers_enabled,
     )
 
 

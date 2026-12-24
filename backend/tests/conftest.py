@@ -22,6 +22,8 @@ os.environ["SEC_CONTACT_EMAIL"] = ""
 os.environ["EMBEDDING_PROVIDER"] = "fake"
 os.environ["OPENAI_API_KEY"] = ""
 os.environ["VOYAGE_API_KEY"] = ""
+# The same for the model that writes answers.
+os.environ["ANSWER_PROVIDER"] = "fake"
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402

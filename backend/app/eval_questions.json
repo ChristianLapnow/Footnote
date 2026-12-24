@@ -1,0 +1,146 @@
+[
+  {
+    "ticker": "UAL",
+    "form_type": "10-K",
+    "question": "How many people work for the airline, and how many of them belong to a union?",
+    "expected_items": ["Item 1"],
+    "answerable": true,
+    "why": "Item 1 (Business): the form requires a description of the workforce there, including the number of employees."
+  },
+  {
+    "ticker": "MSI",
+    "form_type": "10-K",
+    "question": "What are the company's main lines of business, and what does each one sell?",
+    "expected_items": ["Item 1"],
+    "answerable": true,
+    "why": "Item 1 (Business): the form requires the segments and their products and services to be described there."
+  },
+  {
+    "ticker": "ULTA",
+    "form_type": "10-K",
+    "question": "Which other shops and websites is the company up against for the same customers?",
+    "expected_items": ["Item 1", "Item 1A"],
+    "answerable": true,
+    "why": "Item 1 (Business) must describe competition. Item 1A is accepted too, because companies also list competition among the things that could hurt them."
+  },
+  {
+    "ticker": "UAL",
+    "form_type": "10-K",
+    "question": "What would it do to the airline if jet fuel suddenly became much more expensive?",
+    "expected_items": ["Item 1A", "Item 7A"],
+    "answerable": true,
+    "why": "Item 1A (Risk Factors) is where a company must say what could hurt it. Item 7A is accepted too, because it must put numbers on exposure to commodity prices such as fuel."
+  },
+  {
+    "ticker": "ABBV",
+    "form_type": "10-K",
+    "question": "How could the company be hurt when patents on its best-selling medicines run out?",
+    "expected_items": ["Item 1A"],
+    "answerable": true,
+    "why": "Item 1A (Risk Factors): the question asks what could go wrong, and the form requires those dangers to be set out there."
+  },
+  {
+    "ticker": "ADM",
+    "form_type": "10-K",
+    "question": "How could bad weather or crop disease damage the company's business?",
+    "expected_items": ["Item 1A"],
+    "answerable": true,
+    "why": "Item 1A (Risk Factors): the form requires the things that could hurt the business to be set out there."
+  },
+  {
+    "ticker": "ABT",
+    "form_type": "10-K",
+    "question": "Who inside the company is responsible for protecting it against hackers, and how is the board kept informed?",
+    "expected_items": ["Item 1C"],
+    "answerable": true,
+    "why": "Item 1C (Cybersecurity): since 2023 the form requires who manages and who oversees these threats to be described there."
+  },
+  {
+    "ticker": "MSI",
+    "form_type": "10-K",
+    "question": "Where are the company's main offices and factories, and does it own or rent them?",
+    "expected_items": ["Item 2"],
+    "answerable": true,
+    "why": "Item 2 (Properties): the form requires the location and nature of the principal buildings and plants there."
+  },
+  {
+    "ticker": "ABBV",
+    "form_type": "10-K",
+    "question": "Is the company being sued over anything important right now?",
+    "expected_items": ["Item 3", "Item 8"],
+    "answerable": true,
+    "why": "Item 3 (Legal Proceedings) is the prescribed place. Item 8 is accepted too, because Item 3 often only points to the note on lawsuits in the financial statements."
+  },
+  {
+    "ticker": "CME",
+    "form_type": "10-K",
+    "question": "On which stock exchange can I buy the company's shares, and has it been buying back its own shares?",
+    "expected_items": ["Item 5"],
+    "answerable": true,
+    "why": "Item 5 (Market for the Registrant's Common Equity): the form requires the exchange the shares trade on and the company's own purchases of them there."
+  },
+  {
+    "ticker": "MDLZ",
+    "form_type": "10-K",
+    "question": "Did the company sell more this year than the year before, and what does it say were the reasons?",
+    "expected_items": ["Item 7"],
+    "answerable": true,
+    "why": "Item 7 (Management's Discussion and Analysis): the form requires management to compare the year's results with the year before and explain the changes there."
+  },
+  {
+    "ticker": "ULTA",
+    "form_type": "10-K",
+    "question": "Does the company have enough cash and borrowing room to pay its bills over the coming year?",
+    "expected_items": ["Item 7"],
+    "answerable": true,
+    "why": "Item 7 (Management's Discussion and Analysis): the form requires a discussion of liquidity and sources of cash there."
+  },
+  {
+    "ticker": "ABT",
+    "form_type": "10-K",
+    "question": "How much would a big swing in foreign currencies change the company's results?",
+    "expected_items": ["Item 7A", "Item 7"],
+    "answerable": true,
+    "why": "Item 7A (Quantitative and Qualitative Disclosures About Market Risk) is the prescribed place for currency exposure. Item 7 is accepted too, because some companies print this inside it."
+  },
+  {
+    "ticker": "MDLZ",
+    "form_type": "10-K",
+    "question": "Did the top managers conclude that the company's checks on its own bookkeeping were working properly at the end of the year?",
+    "expected_items": ["Item 9A"],
+    "answerable": true,
+    "why": "Item 9A (Controls and Procedures): the form requires management's conclusion about its internal control over financial reporting there."
+  },
+  {
+    "ticker": "UAL",
+    "form_type": "10-K",
+    "question": "What will the company's share price be on the last trading day of next year?",
+    "expected_items": [],
+    "answerable": false,
+    "why": "Nowhere: an annual report looks back at a finished year and never forecasts the share price."
+  },
+  {
+    "ticker": "CME",
+    "form_type": "10-K",
+    "question": "What is the chief executive's favourite food?",
+    "expected_items": [],
+    "answerable": false,
+    "why": "Nowhere: personal tastes of executives are not something an annual report contains."
+  },
+  {
+    "ticker": "ULTA",
+    "form_type": "10-K",
+    "question": "What will the weather be like at the company's head office tomorrow?",
+    "expected_items": [],
+    "answerable": false,
+    "why": "Nowhere: a weather forecast has nothing to do with an annual report."
+  },
+  {
+    "ticker": "ADM",
+    "form_type": "10-K",
+    "question": "How much does its privately owned rival Cargill pay each of its own employees?",
+    "expected_items": [],
+    "answerable": false,
+    "why": "Nowhere: a company reports on itself, and a private competitor's payroll is not public."
+  }
+]

@@ -4,7 +4,7 @@ from datetime import date, datetime
 from enum import StrEnum
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import Date, DateTime, ForeignKey, Index, Text, UniqueConstraint
+from sqlalchemy import Date, DateTime, ForeignKey, Index, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -109,3 +109,22 @@ class Passage(Base):
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIMENSIONS), deferred=True)
     # Which model made the vector. Vectors from different models cannot be compared.
     embedding_model: Mapped[str] = mapped_column(Text)
+
+
+class Question(Base):
+    """A question a reader asked about a filing.
+
+    Kept so the app can count how many were asked in the last day (the daily
+    limit), and so a later phase can show a reader their earlier questions.
+    The answer is not stored.
+    """
+
+    __tablename__ = "questions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    filing_id: Mapped[int] = mapped_column(ForeignKey("filings.id", ondelete="CASCADE"), index=True)
+    text: Mapped[str] = mapped_column(Text)
+    # Indexed because the daily limit counts the rows newer than a day.
+    asked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )

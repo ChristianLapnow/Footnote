@@ -52,6 +52,9 @@ class FilingDetail(FilingOut):
     company_name: str
     company_tickers: list[str]
     sections: list[SectionSummary]
+    # False on a server that answers no questions (the public site), so the
+    # page can say so and not offer a box that cannot work.
+    can_ask: bool
 
 
 class PassageOut(BaseModel):
@@ -64,3 +67,44 @@ class PassageOut(BaseModel):
 
 class SectionOut(SectionSummary):
     passages: list[PassageOut]
+
+
+class SearchResult(BaseModel):
+    """A passage found for a question, with what is needed to open it in the reader."""
+
+    passage_id: int
+    section_id: int
+    section_item: str
+    section_title: str
+    text: str
+    # How close the passage is to the question: 1 means the same meaning, 0 unrelated.
+    score: float
+
+
+class SearchOut(BaseModel):
+    question: str
+    results: list[SearchResult]
+
+
+class AskIn(BaseModel):
+    question: str
+
+
+class Citation(BaseModel):
+    """A passage the answer points to. `number` is the [n] used in the answer's text."""
+
+    number: int
+    passage_id: int
+    section_id: int
+    section_item: str
+    section_title: str
+    text: str
+
+
+class AskOut(BaseModel):
+    question: str
+    # False when the filing does not contain the answer; `answer` then says so.
+    answered: bool
+    # Plain text with [n] markers. Every marker has a citation with that number.
+    answer: str
+    citations: list[Citation]

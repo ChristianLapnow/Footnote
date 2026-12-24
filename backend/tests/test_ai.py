@@ -79,6 +79,12 @@ def test_fake_vectors_have_length_one() -> None:
     assert math.sqrt(sum(x * x for x in v)) == pytest.approx(1.0)
 
 
+def test_fake_embedder_gives_a_question_the_vector_it_gives_the_same_text() -> None:
+    fake = FakeEmbedder()
+
+    assert fake.embed_query("same") == fake.embed(["same"])[0]
+
+
 # --- Real providers, called over HTTP ---------------------------------------
 
 
@@ -108,6 +114,35 @@ def test_openai_request_asks_for_vectors_of_our_size() -> None:
     assert json.loads(request.content) == {
         "model": "text-embedding-3-small",
         "input": ["a text"],
+        "dimensions": EMBEDDING_DIMENSIONS,
+    }
+
+
+def test_voyage_is_told_when_a_text_is_a_question() -> None:
+    # Voyage embeds a question differently from the passages it is matched against.
+    provider = FakeProvider(ok(0.1))
+
+    for_question = provider.embedder("voyage", "voyage-4-lite").embed_query("a question")
+
+    [request] = provider.requests
+    assert json.loads(request.content) == {
+        "model": "voyage-4-lite",
+        "input": ["a question"],
+        "input_type": "query",
+        "output_dimension": EMBEDDING_DIMENSIONS,
+    }
+    assert for_question == vector(0.1)
+
+
+def test_openai_embeds_a_question_the_way_it_embeds_a_passage() -> None:
+    provider = FakeProvider(ok(0.1))
+
+    provider.embedder("openai", "text-embedding-3-small").embed_query("a question")
+
+    [request] = provider.requests
+    assert json.loads(request.content) == {
+        "model": "text-embedding-3-small",
+        "input": ["a question"],
         "dimensions": EMBEDDING_DIMENSIONS,
     }
 
@@ -251,3 +286,54 @@ def test_a_provider_without_its_key_names_the_variable_to_set(provider: str, mis
 def test_an_unknown_provider_is_a_configuration_error() -> None:
     with pytest.raises(EmbeddingNotConfigured, match="EMBEDDING_PROVIDER"):
         build_embedder(settings(embedding_provider="nonesuch", openai_api_key="k"))
+
+
+# --- Ollama: a model running on this machine ---------------------------------
+
+
+def ollama(provider: FakeProvider, **overrides: Any) -> Any:
+    chosen = settings(embedding_provider="ollama", openai_api_key="openai-key", **overrides)
+    return build_embedder(chosen, httpx2.MockTransport(provider.handle))
+
+
+def test_ollama_needs_no_key_and_uses_bge_m3_unless_another_model_is_set() -> None:
+    default = build_embedder(settings(embedding_provider="ollama"))
+    chosen = build_embedder(settings(embedding_provider="ollama", embedding_model="other-model"))
+
+    assert default.model == "bge-m3"
+    assert chosen.model == "other-model"
+
+
+def test_ollama_is_asked_at_the_address_in_the_settings() -> None:
+    provider = FakeProvider(ok(0.1))
+
+    ollama(provider, ollama_url="http://my-laptop:11434/").embed(["a text"])
+
+    request = provider.requests[0]
+    assert str(request.url) == "http://my-laptop:11434/v1/embeddings"
+    assert json.loads(request.content) == {"model": "bge-m3", "input": ["a text"]}
+
+
+def test_ollama_is_never_sent_a_key() -> None:
+    provider = FakeProvider(ok(0.1))
+
+    ollama(provider).embed(["a text"])
+
+    assert "Authorization" not in provider.requests[0].headers
+
+
+def test_when_ollama_cannot_be_reached_the_error_says_to_start_it() -> None:
+    def refuse(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError("connection refused")
+
+    embedder = build_embedder(settings(embedding_provider="ollama"), httpx2.MockTransport(refuse))
+
+    with pytest.raises(EmbeddingError, match="Ollama is running"):
+        embedder.embed(["a text"])
+
+
+def test_when_ollama_lacks_the_model_the_error_gives_the_command_that_downloads_it() -> None:
+    provider = FakeProvider(httpx2.Response(404, json={"error": "model not found"}))
+
+    with pytest.raises(EmbeddingError, match="ollama pull bge-m3"):
+        ollama(provider).embed(["a text"])
