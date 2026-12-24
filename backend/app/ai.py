@@ -6,10 +6,12 @@ OPENAI_API_KEY or VOYAGE_API_KEY), so switching provider is a settings change
 and not a code change. The rest of the app only knows the small Embedder
 interface below.
 
+One provider, Ollama, is not a company's service but a program running on your
+own machine. It needs no key and costs nothing.
+
 Passages are embedded when a filing is ingested, and a reader's question is
 embedded when it is asked, so that the two can be compared. The language model
-that answers questions in phase 2 will be added here behind the same kind of
-interface.
+that answers questions sits behind the same kind of interface in answering.py.
 """
 
 import logging
@@ -88,6 +90,22 @@ class Provider:
     # Fields that differ when the text is a question and not a passage. Some
     # models embed the two differently so that a question lands near its answer.
     query_options: dict[str, Any] = field(default_factory=dict)
+    # What to check when a request fails, added to the error. "{model}" is filled in.
+    hint: str = ""
+
+
+def ollama_provider(base_url: str) -> Provider:
+    """Ollama on this machine. Its address is a setting, so it is built on request.
+
+    Ollama speaks the same embeddings format as OpenAI at /v1/embeddings, which
+    is why it needs no code of its own. bge-m3 makes 1,024 numbers per text:
+    exactly the size of our database column, so there is no size to ask for.
+    """
+    return Provider(
+        url=f"{base_url.rstrip('/')}/v1/embeddings",
+        default_model="bge-m3",
+        hint="Check that Ollama is running on this machine and has the model: ollama pull {model}",
+    )
 
 
 PROVIDERS = {
@@ -118,10 +136,11 @@ class ApiEmbedder:
     ) -> None:
         self.model = model
         self._provider = provider
+        self._hint = f" {provider.hint.format(model=model)}" if provider.hint else ""
         self._sleep = sleep
-        self._http = httpx2.Client(
-            headers={"Authorization": f"Bearer {api_key}"}, timeout=60.0, transport=transport
-        )
+        # A provider without a key (Ollama) is sent no Authorization header at all.
+        headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        self._http = httpx2.Client(headers=headers, timeout=60.0, transport=transport)
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         return self._embed(texts, self._provider.options)
@@ -138,7 +157,9 @@ class ApiEmbedder:
             items = sorted(response.json()["data"], key=lambda item: item["index"])
             vectors: list[list[float]] = [item["embedding"] for item in items]
         except httpx2.HTTPError as error:
-            raise EmbeddingError(f"Could not reach the embedding provider: {error}") from error
+            raise EmbeddingError(
+                f"Could not reach the embedding provider: {error}.{self._hint}"
+            ) from error
         except (KeyError, TypeError, ValueError) as error:
             raise EmbeddingError("The embedding provider sent an unexpected response.") from error
 
@@ -163,7 +184,7 @@ class ApiEmbedder:
             # The provider's own explanation helps debugging and never contains our key.
             detail = response.text[:200]
             raise EmbeddingError(
-                f"The embedding provider answered {response.status_code}: {detail}"
+                f"The embedding provider answered {response.status_code}: {detail}{self._hint}"
             )
         return response
 
@@ -176,8 +197,12 @@ def build_embedder(
     name = settings.embedding_provider.strip().lower()
     if name == "fake":
         return FakeEmbedder()
+    if name == "ollama":
+        local = ollama_provider(settings.ollama_url)
+        model = settings.embedding_model or local.default_model
+        return ApiEmbedder(local, model, api_key="", transport=transport)
     if name not in PROVIDERS:
-        choices = ", ".join([*PROVIDERS, "fake"])
+        choices = ", ".join(["ollama", *PROVIDERS, "fake"])
         raise EmbeddingNotConfigured(
             f"EMBEDDING_PROVIDER is {name!r}, but it must be one of: {choices}."
         )

@@ -286,3 +286,54 @@ def test_a_provider_without_its_key_names_the_variable_to_set(provider: str, mis
 def test_an_unknown_provider_is_a_configuration_error() -> None:
     with pytest.raises(EmbeddingNotConfigured, match="EMBEDDING_PROVIDER"):
         build_embedder(settings(embedding_provider="nonesuch", openai_api_key="k"))
+
+
+# --- Ollama: a model running on this machine ---------------------------------
+
+
+def ollama(provider: FakeProvider, **overrides: Any) -> Any:
+    chosen = settings(embedding_provider="ollama", openai_api_key="openai-key", **overrides)
+    return build_embedder(chosen, httpx2.MockTransport(provider.handle))
+
+
+def test_ollama_needs_no_key_and_uses_bge_m3_unless_another_model_is_set() -> None:
+    default = build_embedder(settings(embedding_provider="ollama"))
+    chosen = build_embedder(settings(embedding_provider="ollama", embedding_model="other-model"))
+
+    assert default.model == "bge-m3"
+    assert chosen.model == "other-model"
+
+
+def test_ollama_is_asked_at_the_address_in_the_settings() -> None:
+    provider = FakeProvider(ok(0.1))
+
+    ollama(provider, ollama_url="http://my-laptop:11434/").embed(["a text"])
+
+    request = provider.requests[0]
+    assert str(request.url) == "http://my-laptop:11434/v1/embeddings"
+    assert json.loads(request.content) == {"model": "bge-m3", "input": ["a text"]}
+
+
+def test_ollama_is_never_sent_a_key() -> None:
+    provider = FakeProvider(ok(0.1))
+
+    ollama(provider).embed(["a text"])
+
+    assert "Authorization" not in provider.requests[0].headers
+
+
+def test_when_ollama_cannot_be_reached_the_error_says_to_start_it() -> None:
+    def refuse(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError("connection refused")
+
+    embedder = build_embedder(settings(embedding_provider="ollama"), httpx2.MockTransport(refuse))
+
+    with pytest.raises(EmbeddingError, match="Ollama is running"):
+        embedder.embed(["a text"])
+
+
+def test_when_ollama_lacks_the_model_the_error_gives_the_command_that_downloads_it() -> None:
+    provider = FakeProvider(httpx2.Response(404, json={"error": "model not found"}))
+
+    with pytest.raises(EmbeddingError, match="ollama pull bge-m3"):
+        ollama(provider).embed(["a text"])
