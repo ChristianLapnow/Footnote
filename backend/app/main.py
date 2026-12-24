@@ -12,7 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.ai import EmbeddingNotConfigured
 from app.config import get_settings
 from app.ingest.pipeline import reset_interrupted_ingests
-from app.routes import ask, companies, filings, health, search
+from app.routes import ask, companies, compare, filings, health, search
 from app.sec.client import EdgarNotConfigured, EdgarUnavailable
 
 logging.basicConfig(level=logging.INFO)
@@ -50,6 +50,7 @@ app.include_router(companies.router)
 app.include_router(filings.router)
 app.include_router(search.router)
 app.include_router(ask.router)
+app.include_router(compare.router)
 
 
 # Problems with the services we depend on can surface in any endpoint, so they

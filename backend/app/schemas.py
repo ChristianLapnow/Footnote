@@ -112,3 +112,54 @@ class AskOut(BaseModel):
     # Plain text with [n] markers. Every marker has a citation with that number.
     answer: str
     citations: list[Citation]
+
+
+class ComparedFiling(BaseModel):
+    """One of the two annual reports being compared, and its Risk Factors section."""
+
+    filing_id: int
+    period_end: date | None
+    filing_date: date
+    section_id: int
+
+
+class ComparisonSummary(BaseModel):
+    added: int
+    removed: int
+    changed: int
+    unchanged: int
+
+
+class RiskText(BaseModel):
+    """A risk as one report words it. `passage_id` is the passage it starts in, to link to."""
+
+    passage_id: int
+    section_id: int
+    text: str
+
+
+class RiskChange(BaseModel):
+    """A run of words: "same" in both reports, "removed" from the older or "added" in the newer."""
+
+    op: str
+    text: str
+
+
+class ComparedRiskOut(BaseModel):
+    status: str  # "added", "removed", "changed" or "unchanged"
+    # The newer report's heading, or the older one's for a removed risk.
+    heading: str
+    # The share of wording the two texts have in common: 1 for unchanged, 0 for added or removed.
+    similarity: float
+    older: RiskText | None  # null for an added risk
+    newer: RiskText | None  # null for a removed risk
+    changes: list[RiskChange]  # from older to newer, word by word; only for "changed"
+
+
+class RiskFactorsComparison(BaseModel):
+    company_name: str
+    company_tickers: list[str]
+    older: ComparedFiling
+    newer: ComparedFiling
+    summary: ComparisonSummary
+    risks: list[ComparedRiskOut]
