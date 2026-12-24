@@ -16,11 +16,13 @@ passages each answer came from. The project is built in phases:
 | Phase | What it adds | Status |
 | --- | --- | --- |
 | 1 | Search by ticker, download and store filings, read them by section | Done |
-| 2 | Ask a question about a filing and see the source passages highlighted; compare Risk Factors between years or companies | Planned |
+| 2 | Ask a question about a filing and see the source passages highlighted; compare Risk Factors between years or companies | Started: a question finds its passages. Written answers and the comparison are not built yet |
 | 3 | Accounts, a watchlist, question history, and an evaluation set that scores answer quality | Planned |
 
-Phase 1 already stores an embedding (a vector that captures meaning) for every passage, so
-phase 2 can search by meaning without processing the filings again.
+Phase 1 stores an embedding (a vector that captures meaning) for every passage, so phase 2
+searches by meaning without processing the filings again. The first part of phase 2 is in place:
+type a question above a filing's text, and the five passages closest to it in meaning are listed
+and marked in the text. That shows where to look. Nothing writes an answer yet.
 
 ## How it fits together
 
@@ -117,11 +119,12 @@ Passages are embedded by OpenAI unless `EMBEDDING_PROVIDER` in `.env` says other
 | --- | --- | --- |
 | `openai` (the default) | `OPENAI_API_KEY` | Uses `text-embedding-3-small` |
 | `voyage` | `VOYAGE_API_KEY` | Uses `voyage-4-lite` |
-| `fake` | none | No account and no cost. Its vectors carry no meaning, which is enough to try phase 1, because nothing searches them yet |
+| `fake` | none | No account and no cost. Its vectors carry no meaning, which is enough for reading filings. A question still gets five passages back, but they are picked at random |
 
 If the chosen provider's key is missing, opening a filing fails with a message that names the
 variable to set. After changing `.env`, run `docker compose up -d` so the API picks the change
-up. Passages that are already stored keep the vectors they were given.
+up. Passages that are already stored keep the vectors they were given, and a filing cannot be
+searched until [reprocess.py](backend/app/reprocess.py) has embedded it again with the new model.
 
 Every setting is described in [env.example](env.example).
 
@@ -291,6 +294,7 @@ az group delete --name footnote-rg
 | `POST /filings/{id}/ingest` | Starts downloading and processing a filing; returns at once |
 | `GET /filings/{id}` | A filing's details, status and list of sections |
 | `GET /filings/{id}/sections/{section_id}` | The passages of one section, in reading order |
+| `GET /filings/{id}/search?q=...` | The passages of one filing closest in meaning to a question, closest first. `limit` sets how many (5 unless given, 20 at most) |
 
 ## The database
 
@@ -326,7 +330,7 @@ frontend/
     api.ts             every call to the backend
     format.ts          dates and labels as shown on the page
     pages/             the home, company, filing and not-found pages
-    components/        the search box, the reader, the page frame
+    components/        the search box, the reader, the question box, the page frame
 scripts/
   deploy-azure.ps1     creates the Azure resources and deploys to them
 docker-compose.yml     the three local services
@@ -351,6 +355,13 @@ env.example            every setting, explained
   `Embedder.embed(texts)`. Each provider's key comes from its own environment variable
   (`OPENAI_API_KEY`, `VOYAGE_API_KEY`), is never in the code, and is only ever sent to that
   provider.
+- **A search measures every passage of the one filing.** The index over all vectors finds the
+  nearest few dozen passages across every filing, and most of those belong to other filings. A
+  filing has a few hundred passages, so the question is compared with each of them instead,
+  which is exact and takes milliseconds.
+- **A question is embedded as a question.** Voyage embeds a question differently from the
+  passages it is matched against, so the embedder has a separate call for it. OpenAI treats both
+  alike. A question is at most 500 characters, which also bounds what a search can cost.
 - **A daily cap on new filings** (`MAX_INGESTS_PER_DAY`) keeps a public deployment from being
   used to hammer the SEC or run up an embedding bill.
 - **Demo data goes in through the API, not into the database.** The seed script is an ordinary
