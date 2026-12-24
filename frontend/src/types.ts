@@ -55,3 +55,18 @@ export interface Passage {
 export interface Section extends SectionSummary {
   passages: Passage[]
 }
+
+/** A passage found for a question, with what is needed to open it in the reader. */
+export interface SearchResult {
+  passage_id: number
+  section_id: number
+  section_item: string
+  section_title: string
+  text: string
+  score: number // how close it is to the question: 1 is the same meaning, 0 unrelated
+}
+
+export interface SearchResponse {
+  question: string
+  results: SearchResult[]
+}

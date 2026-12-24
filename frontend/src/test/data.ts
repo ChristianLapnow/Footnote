@@ -1,6 +1,6 @@
 // Example API responses shared by the page tests.
 
-import type { Company, FilingDetail, Section } from '../types'
+import type { Company, FilingDetail, SearchResponse, Section } from '../types'
 
 export const APPLE: Company = {
   cik: 320193,
@@ -59,4 +59,27 @@ export const BUSINESS: Section = {
 export const RISK_FACTORS: Section = {
   ...READY_FILING.sections[2],
   passages: [{ id: 103, position: 0, text: 'Demand for phones may fall.' }],
+}
+
+/** What the API finds for "Will demand fall?": one passage in each of two sections. */
+export const FOUND_PASSAGES: SearchResponse = {
+  question: 'Will demand fall?',
+  results: [
+    {
+      passage_id: 103,
+      section_id: 13,
+      section_item: 'Item 1A',
+      section_title: 'Risk Factors',
+      text: 'Demand for phones may fall.',
+      score: 0.71,
+    },
+    {
+      passage_id: 101,
+      section_id: 12,
+      section_item: 'Item 1',
+      section_title: 'Business',
+      text: 'The Company designs phones.\nIt also sells services.',
+      score: 0.42,
+    },
+  ],
 }

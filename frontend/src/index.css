@@ -734,6 +734,140 @@ a:hover {
   color: var(--ink-muted);
 }
 
+/* ---------- Filing: asking a question, and the passages found ---------- */
+
+.ask {
+  margin-bottom: var(--space-8);
+  padding-bottom: var(--space-8);
+  border-bottom: var(--rule-light);
+}
+
+.ask__label {
+  display: block;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-small);
+  font-weight: 700;
+}
+
+.ask__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ask__input {
+  flex: 1 1 18rem;
+  max-width: 44rem;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  background: #ffffff;
+  color: var(--ink);
+  caret-color: var(--blue);
+  font: inherit;
+}
+
+.ask__input::placeholder {
+  color: var(--ink-muted);
+}
+
+.ask__status {
+  margin-top: var(--space-3);
+}
+
+.found {
+  max-width: 60rem;
+  margin-top: var(--space-6);
+}
+
+.found__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-bottom: var(--space-2);
+  border-bottom: var(--rule-heavy);
+}
+
+.found__heading {
+  font-size: var(--text-large);
+  font-weight: 700;
+}
+
+.found__clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.found__note {
+  margin-top: var(--space-2);
+  font-size: var(--text-small);
+  color: var(--ink-muted);
+}
+
+.found__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: found;
+}
+
+.found__item {
+  position: relative;
+  padding: var(--space-3) 0 var(--space-3) var(--margin-numbers);
+  border-bottom: var(--rule-light);
+  counter-increment: found;
+}
+
+/* Numbered in the margin, like the paragraphs of the text below. */
+.found__item::before {
+  content: counter(found) '.' / '';
+  position: absolute;
+  left: 0;
+  top: var(--space-3);
+  font-weight: 700;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.found__link {
+  font-weight: 700;
+}
+
+.found__excerpt {
+  margin-top: var(--space-1);
+  font-family: var(--font-reading);
+  font-size: var(--text-small);
+  line-height: 1.6;
+  color: var(--ink-muted);
+  overflow-wrap: break-word;
+}
+
+/*
+  A passage found for the question: tinted, with a blue bar in the margin
+  between the paragraph number and the text. Drawn with shadows, so marking a
+  passage never moves the text.
+*/
+.reading__found {
+  background: var(--tint);
+  box-shadow:
+    -0.5rem 0 0 var(--tint),
+    -0.75rem 0 0 var(--blue);
+}
+
+.reading__found:focus {
+  outline: 2px solid var(--blue);
+  outline-offset: 4px;
+}
+
 /* ---------- Page not found ---------- */
 
 .not-found {

@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { getCompany, getHealth, getSection, startIngest } from './api'
+import { getCompany, getHealth, getSection, searchFiling, startIngest } from './api'
 import { jsonResponse, mockApi, requestsMade } from './test/helpers'
 
 test('getHealth requests /health on the API and returns the parsed body', async () => {
@@ -13,8 +13,7 @@ test('getHealth requests /health on the API and returns the parsed body', async 
 
 test('a failed request throws an ApiError with the status and the message the API sent', async () => {
   mockApi({
-    'GET /companies/ZZZZ': () =>
-      jsonResponse({ detail: 'No company found for ticker ZZZZ.' }, 404),
+    'GET /companies/ZZZZ': () => jsonResponse({ detail: 'No company found for ticker ZZZZ.' }, 404),
   })
 
   await expect(getCompany('ZZZZ')).rejects.toMatchObject({
@@ -51,4 +50,14 @@ test('startIngest sends a POST, and getSection asks for one section of one filin
   await getSection(7, 12)
 
   expect(requestsMade(fetchMock)).toEqual(['POST /filings/7/ingest', 'GET /filings/7/sections/12'])
+})
+
+test('searchFiling sends the question, encoded, to the filing it is about', async () => {
+  const fetchMock = mockApi({})
+
+  await searchFiling(7, 'What are the risks & costs?').catch(() => {})
+
+  expect(requestsMade(fetchMock)).toEqual([
+    'GET /filings/7/search?q=What%20are%20the%20risks%20%26%20costs%3F',
+  ])
 })

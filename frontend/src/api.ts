@@ -2,7 +2,14 @@
 // never builds URLs or parses responses itself.
 
 import type {
-  ReadyCompany, Company, Filing, FilingDetail, Health, Section } from './types'
+  Company,
+  Filing,
+  FilingDetail,
+  Health,
+  ReadyCompany,
+  SearchResponse,
+  Section,
+} from './types'
 
 // Set at build time. Vite only exposes variables whose names start with VITE_.
 const API_URL: string = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
@@ -67,4 +74,9 @@ export function startIngest(filingId: number): Promise<Filing> {
 /** The text of one section of a filing. */
 export function getSection(filingId: number, sectionId: number): Promise<Section> {
   return request<Section>(`/filings/${filingId}/sections/${sectionId}`)
+}
+
+/** The passages of a filing closest in meaning to a question, closest first. */
+export function searchFiling(filingId: number, question: string): Promise<SearchResponse> {
+  return request<SearchResponse>(`/filings/${filingId}/search?q=${encodeURIComponent(question)}`)
 }
