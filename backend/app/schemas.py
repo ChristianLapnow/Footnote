@@ -64,3 +64,20 @@ class PassageOut(BaseModel):
 
 class SectionOut(SectionSummary):
     passages: list[PassageOut]
+
+
+class SearchResult(BaseModel):
+    """A passage found for a question, with what is needed to open it in the reader."""
+
+    passage_id: int
+    section_id: int
+    section_item: str
+    section_title: str
+    text: str
+    # How close the passage is to the question: 1 means the same meaning, 0 unrelated.
+    score: float
+
+
+class SearchOut(BaseModel):
+    question: str
+    results: list[SearchResult]
