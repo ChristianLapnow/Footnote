@@ -3,9 +3,10 @@
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, HTTPException
 
 from app.ai import Embedder, build_embedder
+from app.answering import ANSWERS_OFF_MESSAGE, Answerer, AnswerNotConfigured, build_answerer
 from app.config import get_settings
 from app.sec.client import EdgarClient
 from app.sec.throttle import Throttle
@@ -36,3 +37,25 @@ def get_embedder() -> Embedder:
 
 
 Embedding = Annotated[Embedder, Depends(get_embedder)]
+
+
+@lru_cache
+def _built_answerer() -> Answerer:
+    return build_answerer(get_settings())
+
+
+def get_answerer() -> Answerer:
+    """Return the model that writes answers, chosen by the ANSWER_* settings.
+
+    On a server where answering is turned off, or set up wrongly, the request
+    stops here with 503 Service Unavailable and a message that says why.
+    """
+    if not get_settings().answers_enabled:
+        raise HTTPException(503, ANSWERS_OFF_MESSAGE)
+    try:
+        return _built_answerer()
+    except AnswerNotConfigured as error:
+        raise HTTPException(503, str(error)) from error
+
+
+Answering = Annotated[Answerer, Depends(get_answerer)]

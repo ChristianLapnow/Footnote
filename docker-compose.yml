@@ -32,9 +32,18 @@ services:
       # Inside the compose network the database host is the service name "db".
       DATABASE_URL: postgresql+psycopg://footnote:footnote@db:5432/footnote
       TEST_DATABASE_URL: postgresql+psycopg://footnote:footnote@db:5432/footnote_test
+      # Local use runs free models with Ollama, a program on your own machine
+      # (see the README). A line in .env overrides each of these.
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-ollama}
+      ANSWER_PROVIDER: ${ANSWER_PROVIDER:-ollama}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       # Check for code changes on a timer; file-change events do not cross
       # from Windows into the container.
       WATCHFILES_FORCE_POLLING: "true"
+    # "host.docker.internal" is the container's name for your machine, where
+    # Ollama runs. Docker Desktop provides it; this line does the same on Linux.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "8000:8000"
     volumes:

@@ -27,9 +27,9 @@ class Settings(BaseSettings):
     # The SEC allows 10 requests per second; we stay well under that.
     sec_requests_per_second: float = 5.0
 
-    # Which service turns text into vectors: "openai", "voyage" or "fake".
-    # "fake" needs no key and makes meaningless vectors, which is enough for
-    # tests and for trying the app without an account anywhere.
+    # Which service turns text into vectors: "ollama", "openai", "voyage" or "fake".
+    # "ollama" runs a free model on your own machine. "fake" needs nothing and
+    # makes meaningless vectors, which is enough for tests.
     embedding_provider: str = "openai"
     embedding_model: str = ""  # empty means the provider's default model
     # One key per provider, under the name that provider's own tools use.
@@ -39,9 +39,28 @@ class Settings(BaseSettings):
     voyage_api_key: SecretStr = SecretStr("")
     embedding_batch_size: int = 64  # how many passages to send per request
 
+    # Where Ollama listens. It runs on your machine, not in a container, and
+    # "host.docker.internal" is the name a container uses for the machine it is on.
+    ollama_url: str = "http://host.docker.internal:11434"
+
+    # Which service writes the answer to a question: "ollama", "fake" or "off".
+    # "off" is the default, so a server that was never told otherwise (the
+    # public site) answers no questions and can run up no bill. Docker Compose
+    # turns it on for local use. "fake" writes a canned answer, for tests.
+    answer_provider: str = "off"
+    answer_model: str = ""  # empty means the provider's default model
+
     # A public site can be asked to ingest filings all day, and each one costs
     # SEC requests and embedding tokens. This caps how many are done in 24 hours.
     max_ingests_per_day: int = 25
+    # Every question costs model time (and money, with a paid provider). This
+    # caps how many are answered in 24 hours, across all visitors.
+    max_questions_per_day: int = 100
+
+    @property
+    def answers_enabled(self) -> bool:
+        """Whether this server answers questions at all."""
+        return self.answer_provider.strip().lower() != "off"
 
     @property
     def cors_origin_list(self) -> list[str]:
