@@ -334,9 +334,10 @@ The seven questions that still fail:
 | ADM | What were the main reasons results changed this year? | 1 of 7 themes |
 | Ulta | What is the company's plan for growing the business? | 0 of 7 themes |
 
-Two other ways of helping broad questions were measured on an earlier version of the scoring and
-dropped: giving the model ten passages instead of six changed nothing (33 of 42 both ways), and
-choosing more varied passages made questions about numbers worse (31 of 42).
+Two other ways of helping broad questions were tried and dropped: giving the model ten passages
+instead of six did not help, and choosing more varied passages made questions about numbers
+worse. Both were measured with an earlier, looser version of the scoring and their output was
+not kept, so no scores are given for them here.
 
 What this evaluation cannot tell you:
 
