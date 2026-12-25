@@ -38,13 +38,29 @@ it asks is recorded there and counts towards the day's limit.)
     python -m app.evaluate --local            the same, answered in this process
     python -m app.evaluate --only broad,unanswerable    just those kinds
     python -m app.evaluate --local --json run.json      also save every result
+    python -m app.evaluate --local --json run.json --commit 1af2db8 --uncommitted-changes no
+                                              ... and say which code produced it
     python -m app.evaluate --compare old.json new.json  what changed between two runs
     python -m app.evaluate --api-url http://...   an API somewhere else
+
+A question the model server or the API failed on is an error, not a wrong
+answer: it is listed apart and left out of every score, in the printed report
+and in the saved file alike.
+
+With --json the file is written again after every question, so a run that is
+cut short keeps what it had. Such a file says "complete": false, and --compare
+refuses it. The file also records what produced the run: the commit, whether
+files differed from it, the models, and a hash of the questions. The commit is
+read from git where git can be asked. Inside the container it cannot, so pass
+--commit there; a commit nobody supplied is recorded as unknown, never guessed.
 """
 
 import argparse
+import hashlib
 import json
+import os
 import re
+import subprocess
 import sys
 import textwrap
 from collections.abc import Callable, Collection, Iterable, Sequence
@@ -132,6 +148,9 @@ class Answer:
 # Has one question about one filing answered. Raises Failed with the reason when it
 # cannot. The scoring does not care whether the answer came over HTTP or from this process.
 Asker = Callable[[int, str], Answer]
+
+# What a commit looks like: its hexadecimal name, or the first seven or more digits of it.
+COMMIT = re.compile(r"[0-9a-f]{7,40}")
 
 
 @dataclass(frozen=True)
@@ -232,8 +251,12 @@ class Result:
 
     @property
     def passed(self) -> bool | None:
-        """Whether the answer passed every check. None when the question was not asked."""
-        if self.answer is None and self.ask_error is None:
+        """Whether the answer passed every check.
+
+        None when there is no answer to check: the question was not asked, or
+        asking failed. A failure of the model server is not a wrong answer.
+        """
+        if self.answer is None:
             return None
         return not self.failures
 
@@ -364,8 +387,6 @@ def grounding_check(answer: Answer, facts: Sequence[Fact]) -> Check:
 
 def answer_failures(result: Result) -> list[str]:
     """Everything wrong with how one question was answered. Empty when nothing is."""
-    if result.ask_error is not None:
-        return [f"asking failed: {result.ask_error}"]
     if result.answer is None:
         return []
     question = result.question
@@ -405,7 +426,11 @@ def retrieval_numbers(results: Sequence[Result], limit: int) -> dict[str, float]
 
 
 def answer_numbers(results: Sequence[Result]) -> dict[str, float]:
-    """The answers' scores over the questions that were asked and got a reply."""
+    """The answers' scores over the questions that were asked and got a reply.
+
+    "errors" counts the questions that got none because asking failed. They are
+    in no other number here.
+    """
     asked = [result for result in results if result.answer is not None]
     answerable = [result for result in asked if result.question.answerable]
     answered = [result for result in answerable if result.answered]
@@ -415,6 +440,7 @@ def answer_numbers(results: Sequence[Result]) -> dict[str, float]:
     with_points = [result for result in answerable if result.question.expected_points]
     numbers: dict[str, float] = {
         "asked": len(asked),
+        "errors": sum(result.ask_error is not None for result in results),
         "passed": sum(result.passed is True for result in asked),
         "answerable": len(answerable),
         "answered": len(answered),
@@ -557,6 +583,14 @@ def answer_summary(results: Sequence[Result]) -> list[str]:
         question = result.question
         lines.append(f"  {question.ticker} ({question.kind}): {_shorten(question.question)}")
         lines.extend(f"      {failure}" for failure in result.failures)
+
+    errors = [result for result in results if result.ask_error is not None]
+    if errors:
+        lines.append(f"Could not be asked, so not counted above: {len(errors)}")
+        for result in errors:
+            question = result.question
+            lines.append(f"  {question.ticker} ({question.kind}): {_shorten(question.question)}")
+            lines.append(f"      {result.ask_error}")
     return lines
 
 
@@ -579,15 +613,87 @@ def _shorten(question: str) -> str:
 # --- Saving a run and comparing two ---------------------------------------------
 
 
-def run_as_json(results: Sequence[Result], limit: int, ask: bool, local: bool) -> dict[str, Any]:
-    """Everything about a run, in a form that can be written to a file and compared later."""
+def run_as_json(
+    results: Sequence[Result],
+    limit: int,
+    ask: bool,
+    local: bool,
+    complete: bool = True,
+    details: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Everything about a run, in a form that can be written to a file and compared later.
+
+    `complete` is False while questions are still to come. `details` is what
+    produced the run (see run_details).
+    """
     return {
+        "complete": complete,
+        "run": details,
         "limit": limit,
         "asked": ask,
         "answered_in_process": local,
         "summary": summary_numbers(results, limit, ask),
         "questions": [_result_as_json(result) for result in results],
     }
+
+
+def save_run(path: Path, run: dict[str, Any]) -> None:
+    """Write a run to a file, so that the file is a whole run at every moment.
+
+    It is written beside the file first and then moved over it. A run that is
+    cut short while writing therefore leaves the last whole file in place.
+    """
+    beside = path.with_name(f"{path.name}.partial")
+    beside.write_text(json.dumps(run, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(beside, path)
+
+
+def run_details(commit: str | None, uncommitted: bool | None, asker: object) -> dict[str, Any]:
+    """What produced a run. Anything that is not known is None, never a guess."""
+    return {
+        "commit": commit,
+        "uncommitted_changes": uncommitted,
+        # Only an asker in this process knows its models. The site does not say which it runs.
+        "embedding_model": getattr(asker, "embedding_model", None),
+        "answer_model": getattr(asker, "answer_model", None),
+        "questions_sha256": hashlib.sha256(QUESTIONS_FILE.read_bytes()).hexdigest(),
+    }
+
+
+def git_state() -> tuple[str | None, bool | None]:
+    """The commit of the code that is running, and whether any file differs from it.
+
+    (None, None) where git cannot say: it is not installed, or the code is not
+    in a repository, as inside the container.
+    """
+    answers = []
+    for command in (["git", "rev-parse", "HEAD"], ["git", "status", "--porcelain"]):
+        try:
+            done = subprocess.run(
+                command,
+                cwd=Path(__file__).parent,
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=10,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None, None
+        answers.append(done.stdout.strip())
+    commit, changed = answers
+    return (commit, bool(changed)) if COMMIT.fullmatch(commit) else (None, None)
+
+
+def _details_in_words(details: dict[str, Any]) -> str:
+    if details["commit"] is None:
+        code = "commit not recorded (pass --commit to record it)"
+    else:
+        changes = {True: "with uncommitted changes", False: "no uncommitted changes"}
+        state = changes.get(details["uncommitted_changes"], "uncommitted changes not known")
+        code = f"commit {details['commit']}, {state}"
+    if details["answer_model"] is None:
+        return f"Run: {code}"
+    return f"Run: {code}; models {details['embedding_model']} and {details['answer_model']}"
 
 
 def _result_as_json(result: Result) -> dict[str, Any]:
@@ -678,7 +784,7 @@ def _changes(was: dict[str, Any], now: dict[str, Any]) -> list[str]:
     changes = []
     if was["rank"] != now["rank"]:
         changes.append(f"right part found at: {_rank(was['rank'])} -> {_rank(now['rank'])}")
-    if was["passed"] != now["passed"]:
+    if _state(was) != _state(now):
         changes.append(f"{_outcome(was)} -> {_outcome(now)}")
     for check in ("facts", "grounding", "points", "points_in_passages"):
         before, after = was.get(check), now.get(check)
@@ -692,7 +798,14 @@ def _rank(rank: int | None) -> str:
     return "missed" if rank is None else str(rank)
 
 
+def _state(entry: dict[str, Any]) -> bool | str | None:
+    """Passed, failed, not asked, or an error. Older runs saved an error as a failure."""
+    return "error" if entry.get("ask_error") else entry["passed"]
+
+
 def _outcome(entry: dict[str, Any]) -> str:
+    if entry.get("ask_error"):
+        return f"could not be asked ({entry['ask_error']})"
     if entry["passed"] is None:
         return "not asked"
     if entry["passed"]:
@@ -710,10 +823,12 @@ def evaluate(
     ask: bool = False,
     report: Callable[[str], None] = print,
     asker: Asker | None = None,
+    after_each: Callable[[Sequence[Result]], None] | None = None,
 ) -> list[Result]:
     """Try every question, reporting a line for each and a summary at the end.
 
     Questions are answered by `asker` when one is given, and by the API if not.
+    `after_each` is given the results so far once each question is done.
     """
     if ask and asker is None:
         asker = api_asker(api)
@@ -725,6 +840,8 @@ def evaluate(
         for line in _lines_about(result):
             report(line)
         results.append(result)
+        if after_each is not None:
+            after_each(results)
 
     report("")
     for line in retrieval_summary(results, limit):
@@ -817,6 +934,8 @@ def asker_in_process(
 
     That keeps a development run from using up the site's daily limit on
     questions. Nothing is stored: the answering code only reads.
+
+    The asker carries the names of the two models, for the record of the run.
     """
     from fastapi import HTTPException
 
@@ -831,7 +950,19 @@ def asker_in_process(
         )
         return Answer(out.answered, out.answer, citations)
 
-    return ask
+    return InProcessAsker(ask, embedder.model, answerer.model)
+
+
+@dataclass(frozen=True)
+class InProcessAsker:
+    """An asker in this process, and the models it answers with."""
+
+    ask: Asker
+    embedding_model: str
+    answer_model: str
+
+    def __call__(self, filing_id: int, question: str) -> Answer:
+        return self.ask(filing_id, question)
 
 
 def local_asker() -> Asker:
@@ -948,6 +1079,12 @@ def _kinds(value: str) -> list[str]:
     return kinds
 
 
+def _commit(value: str) -> str:
+    if not COMMIT.fullmatch(value):
+        raise argparse.ArgumentTypeError("must be a commit's hexadecimal name, 7 to 40 digits")
+    return value
+
+
 def _saved_run(path: str) -> dict[str, Any]:
     try:
         run: dict[str, Any] = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -955,6 +1092,11 @@ def _saved_run(path: str) -> dict[str, Any]:
             raise ValueError("not a saved run")
     except (OSError, ValueError, *WRONG_SHAPE) as error:
         raise argparse.ArgumentTypeError(f"{path} is not a run saved with --json") from error
+    # A run saved before runs were marked has no "complete", and was only written whole.
+    if run.get("complete") is False:
+        raise argparse.ArgumentTypeError(
+            f"{path} is a run that did not finish, so its numbers cannot be compared"
+        )
     return run
 
 
@@ -962,6 +1104,7 @@ def main(
     arguments: Sequence[str] | None = None,
     transport: httpx2.BaseTransport | None = None,  # tests pass a fake API here
     build_local_asker: Callable[[], Asker] = local_asker,  # and a fake answerer here
+    read_git: Callable[[], tuple[str | None, bool | None]] = git_state,
 ) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m app.evaluate",
@@ -1001,7 +1144,20 @@ def main(
         "--json",
         type=Path,
         metavar="PATH",
-        help="also write every question's result and the summary numbers to this file",
+        help="also write every question's result and the summary numbers to this file. "
+        "It is written again after every question, so a run cut short keeps what it had",
+    )
+    parser.add_argument(
+        "--commit",
+        type=_commit,
+        metavar="COMMIT",
+        help="the commit of the code being evaluated, for the record of the run. Needed where "
+        "git cannot be asked, as inside the container. Left out there, it is recorded as unknown",
+    )
+    parser.add_argument(
+        "--uncommitted-changes",
+        choices=("yes", "no"),
+        help="with --commit: whether any file differed from that commit",
     )
     parser.add_argument(
         "--compare",
@@ -1011,6 +1167,8 @@ def main(
         help="evaluate nothing: print what changed between two runs saved with --json",
     )
     options = parser.parse_args(arguments)
+    if options.uncommitted_changes and not options.commit:
+        parser.error("--uncommitted-changes says something about --commit, which is missing")
 
     if options.compare:
         for line in compare_runs(*options.compare):
@@ -1029,18 +1187,36 @@ def main(
             print(f"Questions cannot be answered in this process: {problem}")
             return 1
 
+    if options.commit:
+        uncommitted = {"yes": True, "no": False}.get(options.uncommitted_changes)
+        details = run_details(options.commit, uncommitted, asker)
+    else:
+        details = run_details(*read_git(), asker)
+    not_saved: list[OSError] = []  # why the last attempt to save failed, if it did
+
+    def save(results: Sequence[Result], complete: bool = False) -> None:
+        if not options.json:
+            return
+        run = run_as_json(results, options.limit, ask, options.local, complete, details)
+        try:
+            save_run(options.json, run)
+            not_saved.clear()
+        except OSError as error:
+            # The run goes on: its report is still printed, and only the file is lost.
+            not_saved[:] = [error]
+
     # The timeout is long because a model running on a laptop can take minutes to answer.
     with httpx2.Client(base_url=options.api_url, timeout=600.0, transport=transport) as api:
-        results = evaluate(api, questions, limit=options.limit, ask=ask, asker=asker)
+        results = evaluate(
+            api, questions, limit=options.limit, ask=ask, asker=asker, after_each=save
+        )
+    print(f"\n{_details_in_words(details)}")
     if options.json:
-        run = run_as_json(results, options.limit, ask, options.local)
-        try:
-            options.json.write_text(json.dumps(run, indent=2, ensure_ascii=False), encoding="utf-8")
-        except OSError as error:
-            # The report above is already printed, so only the file is lost.
-            print(f"\nThe results could not be saved to {options.json}: {error}")
+        save(results, complete=True)
+        if not_saved:
+            print(f"The results could not be saved to {options.json}: {not_saved[0]}")
             return 1
-        print(f"\nSaved to {options.json}")
+        print(f"Saved to {options.json}")
     if anything_evaluated(results):
         return 0
     print("Nothing could be evaluated. The reasons are listed above.")
