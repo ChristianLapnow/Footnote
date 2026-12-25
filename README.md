@@ -270,6 +270,28 @@ Without `--local` only the search is scored. With it every question is also answ
 app's own answering code inside this process, so a run takes about eleven minutes and does not
 use up the day's questions. (`--ask` asks through the site instead, and does.)
 
+**Saving a run.** Add `--json` to keep every question's result in a file:
+
+```powershell
+docker compose exec api python -m app.evaluate --local --json /tmp/run.json --commit (git rev-parse HEAD)
+```
+
+- The file is written again after every question, so a run that is cut short keeps what it
+  had. Such a file is marked as unfinished, and `--compare old.json new.json` refuses it.
+- The file records what produced the run: the commit, whether files differed from it
+  (`--uncommitted-changes yes` or `no`), the two models, the address of the API it searched
+  through, and a hash of the questions file.
+  There is no git inside the container, so the commit has to be passed in as above. Left out,
+  it is recorded as unknown; the script never guesses it.
+- A question the model server or the API fails on is an error, not a wrong answer. It is
+  listed under "Could not be asked" and left out of every answer score, in the printed report
+  and in the saved file alike. The search is still scored for it if the search worked. Rerun
+  to get an answer for it. If no question gets an answer at all, the command exits with an
+  error.
+- `/tmp/run.json` is inside the container and goes when the container is recreated. To keep a
+  run, copy it out: `docker compose cp api:/tmp/run.json $HOME\footnote-run.json`.
+- `--compare` warns when the two runs did not use the same questions file.
+
 A question passes only if it passes every check that applies to it:
 
 - **Right part.** An answerable question is answered, and cites the part of the filing where
@@ -354,8 +376,10 @@ What this evaluation cannot tell you:
 - How much a total moves from one run to the next was not measured. The model runs at
   temperature 0 and the 40 questions that did not flip gave the same result in both runs, but
   one run each is all there is.
-- If the model server returns an error for a question, the printed table counts it as a wrong
-  answer while the saved file leaves it out. Neither run above had such an error.
+- The two runs above were made before the script counted errors apart (see "Saving a run"
+  above). Then, a question the model server failed on was printed as a wrong answer and saved
+  as failed, while the saved summary numbers left it out. Neither run had such an error, so
+  its numbers are the same either way.
 
 ## Tests and checks
 

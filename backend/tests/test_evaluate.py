@@ -1,7 +1,9 @@
 """The evaluation script: does a question lead to the right part of a filing?"""
 
+import hashlib
 import json
 import re
+import subprocess
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,10 +23,12 @@ from app.evaluate import (
     Question,
     Result,
     answer_numbers,
+    answer_summary,
     asker_in_process,
     check_mentions,
     compare_runs,
     evaluate,
+    git_state,
     grounding_check,
     hits_within,
     load_questions,
@@ -36,6 +40,7 @@ from app.evaluate import (
     rank_of_first_hit,
     retrieval_numbers,
     run_as_json,
+    save_run,
     summary_numbers,
 )
 from app.schemas import AskOut
@@ -430,9 +435,13 @@ def test_an_unanswerable_question_passes_only_when_it_is_turned_down() -> None:
 
 def test_a_question_that_was_not_asked_neither_passes_nor_fails() -> None:
     assert result_of(question()).passed is None
-    failed = result_of(question(), ask_error="Asking is unavailable.")
-    assert failed.passed is False
-    assert failed.failures == ["asking failed: Asking is unavailable."]
+
+
+def test_a_question_that_could_not_be_asked_is_an_error_not_a_wrong_answer() -> None:
+    errored = result_of(question(), ask_error="The model is not running.")
+
+    assert errored.passed is None
+    assert errored.failures == []
 
 
 BROAD_POINTS = (
@@ -527,6 +536,8 @@ def answers_of_every_kind() -> list[Result]:
 def test_the_answer_numbers_count_each_check() -> None:
     assert answer_numbers(answers_of_every_kind()) == {
         "asked": 8,
+        "errors": 0,
+        "skipped": 0,
         "passed": 3,  # A, D and G
         "answerable": 6,
         "answered": 5,
@@ -1151,6 +1162,10 @@ def test_an_asker_that_fails_is_recorded_like_an_api_that_fails() -> None:
     assert result.ask_error == "The model is not running."
 
 
+AN_EMBEDDER = SimpleNamespace(model="bge-m3")
+AN_ANSWERER = SimpleNamespace(model="qwen3:8b")
+
+
 def test_answering_in_process_calls_the_app_s_own_code_with_its_embedder_and_answerer() -> None:
     calls: list[tuple[object, ...]] = []
 
@@ -1168,15 +1183,17 @@ def test_answering_in_process_calls_the_app_s_own_code_with_its_embedder_and_ans
 
     ask = asker_in_process(
         lambda: nullcontext("a session"),  # type: ignore[arg-type]
-        "an embedder",  # type: ignore[arg-type]
-        "an answerer",  # type: ignore[arg-type]
+        AN_EMBEDDER,
+        AN_ANSWERER,
         answer_question,
     )
 
     assert ask(7, "How many stores?") == Answer(
         True, "1,591 stores [1].", (Passage(31, "Item 2", "we operated 1,591 retail stores"),)
     )
-    assert calls == [("a session", "an embedder", "an answerer", 7, "How many stores?")]
+    assert calls == [("a session", AN_EMBEDDER, AN_ANSWERER, 7, "How many stores?")]
+    # The asker knows which models answered, for the record of the run.
+    assert (ask.embedding_model, ask.answer_model) == ("bge-m3", "qwen3:8b")  # type: ignore[attr-defined]
 
 
 def test_answering_in_process_turns_the_app_s_error_into_a_reason() -> None:
@@ -1187,8 +1204,8 @@ def test_answering_in_process_turns_the_app_s_error_into_a_reason() -> None:
 
     ask = asker_in_process(
         lambda: nullcontext("a session"),  # type: ignore[arg-type]
-        "an embedder",  # type: ignore[arg-type]
-        "an answerer",  # type: ignore[arg-type]
+        AN_EMBEDDER,
+        AN_ANSWERER,
         answer_question,
     )
 
@@ -1374,3 +1391,415 @@ def test_a_file_that_cannot_be_written_is_reported_instead_of_crashing(
     printed = capsys.readouterr().out
     assert "found first:" in printed  # the report itself was still printed
     assert "could not be saved" in printed
+
+
+# --- Errors, unfinished runs and what produced a run ---------------------------
+
+
+def with_one_error() -> list[Result]:
+    """Every kind of answer, and one number question the model server failed on."""
+    return [
+        *answers_of_every_kind(),
+        result_of(
+            question("X", kind="number"),
+            found=[cited("x", "Item 1A")],
+            ask_error="The model is not running.",
+        ),
+    ]
+
+
+def test_an_error_is_counted_apart_in_the_printed_table_and_the_saved_numbers_alike() -> None:
+    results = with_one_error()
+
+    lines = answer_summary(results)
+    numbers = summary_numbers(results, limit=5, ask=True)["answers"]
+
+    # Four number questions were tried; three got an answer, and one of those passed.
+    assert "  number:         1 of 3 (33%)" in lines
+    assert (numbers["number"]["asked"], numbers["number"]["passed"]) == (3, 1)
+    assert (numbers["number"]["errors"], numbers["all"]["errors"]) == (1, 1)
+    assert numbers["specific"]["errors"] == 0
+    apart = lines[lines.index("Could not be asked, so not counted above: 1") :]
+    assert apart[1:3] == [
+        "  X (number): What could go wrong at X?",
+        "      The model is not running.",
+    ]
+    failures = lines[lines.index("Failures:") : lines.index(apart[0])]
+    assert not any("  X (number)" in line for line in failures)
+
+
+def test_a_run_without_errors_says_nothing_about_them() -> None:
+    assert not any("Could not be asked" in line for line in answer_summary(answers_of_every_kind()))
+
+
+def test_a_saved_question_that_could_not_be_asked_neither_passed_nor_failed() -> None:
+    saved = run_as_json(with_one_error(), limit=5, ask=True, local=True)["questions"][-1]
+
+    assert saved["ask_error"] == "The model is not running."
+    assert (saved["passed"], saved["failures"]) == (None, [])
+
+
+def test_comparing_reads_an_error_the_same_way_in_a_run_saved_by_an_older_version() -> None:
+    new = run_as_json(with_one_error(), limit=5, ask=True, local=True)
+    old = json.loads(json.dumps(new))
+    # Before errors were counted apart, one was saved as a failed answer.
+    old["questions"][-1].update(passed=False, failures=["asking failed: The model is not running."])
+    old.pop("complete")
+    old.pop("run")
+    for numbers in old["summary"]["answers"].values():
+        numbers.pop("errors")
+
+    lines = compare_runs(old, new)
+
+    assert lines[lines.index("Questions whose outcome changed:") + 1 :] == ["  none"]
+
+    answered = with_one_error()
+    answered[-1] = result_of(
+        question("X", kind="number"),
+        Answer(True, "Yes [1].", (cited("x", "Item 1A"),)),
+        found=[cited("x", "Item 1A")],
+    )
+    lines = compare_runs(old, run_as_json(answered, limit=5, ask=True, local=True))
+    assert "      could not be asked (The model is not running.) -> passed" in lines
+
+
+def test_a_run_says_whether_it_finished_and_what_produced_it() -> None:
+    details = {"commit": "abc1234", "uncommitted_changes": False}
+
+    run = run_as_json([], limit=5, ask=False, local=False, complete=False, details=details)
+
+    assert run["complete"] is False
+    assert run["run"] == details
+    assert run_as_json([], limit=5, ask=False, local=False)["complete"] is True
+
+
+def test_the_run_is_saved_after_every_question_so_a_crash_keeps_what_was_done(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    api = api_with_every_company_ready()
+    saved_to = tmp_path / "run.json"
+    asked: list[str] = []
+
+    def asker(filing_id: int, text: str) -> Answer:
+        if len(asked) == 3:
+            raise RuntimeError("the computer restarted")  # nothing the script expects
+        asked.append(text)
+        return turn_everything_down(filing_id, text)
+
+    with pytest.raises(RuntimeError):
+        main(
+            ["--local", "--json", str(saved_to)],
+            transport=httpx2.MockTransport(api.handle),
+            build_local_asker=lambda: asker,
+        )
+
+    run = json.loads(saved_to.read_text(encoding="utf-8"))
+    assert run["complete"] is False
+    assert [entry["question"] for entry in run["questions"]] == asked
+    assert [path.name for path in tmp_path.iterdir()] == ["run.json"]  # no half-written file
+
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        main(["--compare", str(saved_to), str(saved_to)])
+    assert "did not finish" in capsys.readouterr().err
+
+
+def test_a_run_that_finishes_is_marked_complete(tmp_path: Path) -> None:
+    api = api_with_every_company_ready()
+    saved_to = tmp_path / "run.json"
+
+    main(["--json", str(saved_to)], transport=httpx2.MockTransport(api.handle))
+
+    run = json.loads(saved_to.read_text(encoding="utf-8"))
+    assert run["complete"] is True
+    assert len(run["questions"]) == len(entries())
+
+
+class AskerWithModels:
+    embedding_model = "bge-m3"
+    answer_model = "qwen3:8b"
+
+    def __call__(self, filing_id: int, text: str) -> Answer:
+        return turn_everything_down(filing_id, text)
+
+
+def test_a_saved_run_records_the_commit_the_models_and_the_questions_it_used(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    api = api_with_every_company_ready()
+    saved_to = tmp_path / "run.json"
+
+    main(
+        ["--local", "--json", str(saved_to), "--commit", "1af2db8", "--uncommitted-changes", "no"],
+        transport=httpx2.MockTransport(api.handle),
+        build_local_asker=AskerWithModels,
+        read_git=lambda: ("0000000", True),  # what was passed in wins
+    )
+
+    assert json.loads(saved_to.read_text(encoding="utf-8"))["run"] == {
+        "commit": "1af2db8",
+        "uncommitted_changes": False,
+        "api_url": "http://localhost:8000",  # where the filings were looked up and searched
+        "embedding_model": "bge-m3",
+        "answer_model": "qwen3:8b",
+        "questions_sha256": hashlib.sha256(QUESTIONS_FILE.read_bytes()).hexdigest(),
+    }
+    printed = capsys.readouterr().out
+    assert "commit 1af2db8, no uncommitted changes" in printed
+    assert "bge-m3" in printed and "qwen3:8b" in printed
+
+
+def test_the_commit_is_read_from_git_when_it_is_not_passed_in(tmp_path: Path) -> None:
+    api = api_with_every_company_ready()
+    saved_to = tmp_path / "run.json"
+
+    main(
+        ["--json", str(saved_to)],
+        transport=httpx2.MockTransport(api.handle),
+        read_git=lambda: ("769291c59fd3efdcf7465152fbb2d53e9c5b9873", True),
+    )
+
+    run = json.loads(saved_to.read_text(encoding="utf-8"))["run"]
+    assert run["commit"] == "769291c59fd3efdcf7465152fbb2d53e9c5b9873"
+    assert run["uncommitted_changes"] is True
+    # The search is the site's; this script cannot know which models it runs.
+    assert (run["embedding_model"], run["answer_model"]) == (None, None)
+
+
+def test_a_commit_nobody_knows_is_recorded_as_unknown_never_guessed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    api = api_with_every_company_ready()
+    saved_to = tmp_path / "run.json"
+
+    main(
+        ["--json", str(saved_to)],
+        transport=httpx2.MockTransport(api.handle),
+        read_git=lambda: (None, None),
+    )
+
+    run = json.loads(saved_to.read_text(encoding="utf-8"))["run"]
+    assert (run["commit"], run["uncommitted_changes"]) == (None, None)
+    assert "commit not recorded" in capsys.readouterr().out
+
+
+def git_that_answers(*answers: str | Exception) -> Any:
+    """A stand-in for subprocess.run that gives these answers, one for each command."""
+    left = list(answers)
+
+    def run(command: list[str], **options: Any) -> Any:
+        answer = left.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return SimpleNamespace(stdout=answer)
+
+    return run
+
+
+A_COMMIT = "769291c59fd3efdcf7465152fbb2d53e9c5b9873"
+
+
+@pytest.mark.parametrize(
+    ("answers", "expected"),
+    [
+        ((A_COMMIT + "\n", "evaluate.py\n", ""), (A_COMMIT, False)),
+        ((A_COMMIT + "\n", "evaluate.py\n", " M app/asking.py\n"), (A_COMMIT, True)),
+        ((FileNotFoundError("git"),), (None, None)),  # git is not installed
+        ((subprocess.CalledProcessError(128, "git"),), (None, None)),  # not in a repository
+        (("HEAD\n", "evaluate.py\n", ""), (None, None)),  # not a commit's name
+        # A repository further up that does not hold this code says nothing about it.
+        ((A_COMMIT + "\n", subprocess.CalledProcessError(1, "git")), (None, None)),
+    ],
+)
+def test_git_names_the_commit_only_when_it_really_can(
+    monkeypatch: pytest.MonkeyPatch,
+    answers: tuple[str | Exception, ...],
+    expected: tuple[str | None, bool | None],
+) -> None:
+    monkeypatch.setattr(subprocess, "run", git_that_answers(*answers))
+
+    assert git_state() == expected
+
+
+def test_a_finished_run_that_cannot_replace_the_file_says_where_it_is(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = api_with_every_company_ready()
+    saved_to = tmp_path / "run.json"
+
+    def locked(source: Any, target: Any) -> None:
+        raise PermissionError("the file is open in another program")
+
+    monkeypatch.setattr("app.evaluate.os.replace", locked)
+
+    exit_code = main(["--json", str(saved_to)], transport=httpx2.MockTransport(api.handle))
+
+    assert exit_code == 1
+    printed = capsys.readouterr().out
+    assert "could not be saved" in printed
+    assert f"The whole run is in {saved_to}.partial" in printed
+    kept = json.loads((tmp_path / "run.json.partial").read_text(encoding="utf-8"))
+    assert kept["complete"] is True
+
+
+def test_a_path_that_names_no_file_is_reported_instead_of_crashing(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    api = api_with_every_company_ready()
+
+    exit_code = main(["--json", ""], transport=httpx2.MockTransport(api.handle))
+
+    assert exit_code == 1
+    assert "could not be saved" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["--commit", "HEAD"],  # a name, not a commit
+        ["--commit", "abc"],  # too short to name one
+        ["--uncommitted-changes", "no"],  # of which commit?
+        ["--commit", "1af2db8", "--uncommitted-changes", "maybe"],
+    ],
+)
+def test_the_command_refuses_a_commit_that_is_not_one(arguments: list[str]) -> None:
+    with pytest.raises(SystemExit):
+        main(arguments)
+
+
+# --- Found in review: every question is asked, an error or skipped ---------------
+
+
+def test_a_question_never_asked_because_its_company_lookup_failed_is_an_error_too() -> None:
+    lookup_failed = Result(question("L"), error="No company found for ticker L.")
+    # The search failed here, but the question was still answered: that is no answer error.
+    search_failed = Result(
+        question("S"),
+        error="Search is unavailable.",
+        answer=Answer(True, "Yes [1].", (cited("x", "Item 1A"),)),
+    )
+    not_ready = Result(question("N"), skipped="its report is not processed")
+    results = [*with_one_error(), lookup_failed, search_failed, not_ready]
+
+    numbers = answer_numbers(results)
+    lines = answer_summary(results)
+
+    assert (numbers["asked"], numbers["errors"], numbers["skipped"]) == (9, 2, 1)
+    assert numbers["asked"] + numbers["errors"] + numbers["skipped"] == len(results)
+    apart = lines[lines.index("Could not be asked, so not counted above: 2") + 1 :]
+    assert apart == [
+        "  X (number): What could go wrong at X?",
+        "      The model is not running.",
+        "  L (specific): What could go wrong at L?",
+        "      No company found for ticker L.",
+    ]
+
+
+def test_every_question_of_a_real_run_is_asked_an_error_or_skipped(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    api = api_with_every_company_ready()
+    del api.filings["UAL"]  # the lookup of one company fails
+    saved_to = tmp_path / "run.json"
+
+    main(
+        ["--local", "--json", str(saved_to)],
+        transport=httpx2.MockTransport(api.handle),
+        build_local_asker=lambda: turn_everything_down,
+    )
+
+    numbers = json.loads(saved_to.read_text(encoding="utf-8"))["summary"]["answers"]["all"]
+    about_united = sum(entry["ticker"] == "UAL" for entry in entries())
+    assert about_united > 0
+    assert numbers["errors"] == about_united
+    assert numbers["asked"] + numbers["errors"] + numbers["skipped"] == len(entries())
+    assert f"Could not be asked, so not counted above: {about_united}" in capsys.readouterr().out
+
+
+def test_saving_tells_a_file_that_could_not_be_moved_from_one_that_could_not_be_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.evaluate import NotMoved
+
+    target = tmp_path / "run.json"
+
+    def cut_off(self: Path, text: str, **options: Any) -> int:
+        self.write_bytes(text.encode()[:10])
+        raise OSError("No space left on device")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "write_text", cut_off)
+        with pytest.raises(OSError) as problem:
+            save_run(target, {"complete": True})
+    assert not isinstance(problem.value, NotMoved)
+    assert list(tmp_path.iterdir()) == []  # the half-written file is not left behind
+
+    def locked(source: Any, destination: Any) -> None:
+        raise PermissionError("the file is open in another program")
+
+    monkeypatch.setattr("app.evaluate.os.replace", locked)
+    with pytest.raises(NotMoved):
+        save_run(target, {"complete": True})
+    assert json.loads((tmp_path / "run.json.partial").read_text(encoding="utf-8")) == {
+        "complete": True
+    }
+
+
+def test_a_last_save_that_could_not_be_written_does_not_claim_the_whole_run_is_kept(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = api_with_every_company_ready()
+    saved_to = tmp_path / "run.json"
+    write_text = Path.write_text
+    writes = 0
+
+    def full_after_two(self: Path, text: str, **options: Any) -> int:
+        nonlocal writes
+        writes += 1
+        if writes > 2:
+            self.write_bytes(text.encode()[:10])
+            raise OSError("No space left on device")
+        return write_text(self, text, **options)
+
+    monkeypatch.setattr(Path, "write_text", full_after_two)
+
+    exit_code = main(["--json", str(saved_to)], transport=httpx2.MockTransport(api.handle))
+
+    assert exit_code == 1
+    printed = capsys.readouterr().out
+    assert "could not be saved" in printed
+    assert "The whole run is in" not in printed
+    assert f"{saved_to} holds an unfinished run, the last that could be saved" in printed
+    kept = json.loads(saved_to.read_text(encoding="utf-8"))
+    assert (kept["complete"], len(kept["questions"])) == (False, 2)
+
+
+def test_the_command_fails_when_asking_was_on_and_no_question_got_an_answer(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    api = api_with_every_company_ready()
+
+    def model_is_down(filing_id: int, text: str) -> Answer:
+        raise Failed("The model is not running.")
+
+    exit_code = main(
+        ["--local"],
+        transport=httpx2.MockTransport(api.handle),
+        build_local_asker=lambda: model_is_down,
+    )
+
+    assert exit_code == 1
+    printed = capsys.readouterr().out
+    assert "found first:" in printed  # the search was still scored
+    assert "No question got an answer" in printed
+
+
+def test_comparing_warns_when_the_two_runs_used_different_questions() -> None:
+    def run_with(questions_hash: str | None) -> dict[str, Any]:
+        details = None if questions_hash is None else {"questions_sha256": questions_hash}
+        return run_as_json(answers_of_every_kind(), limit=5, ask=True, local=True, details=details)
+
+    warning = "The two runs did not use the same questions file, so their numbers may not compare."
+    assert compare_runs(run_with("aaa"), run_with("bbb"))[0] == warning
+    assert warning not in compare_runs(run_with("aaa"), run_with("aaa"))
+    assert warning not in compare_runs(run_with(None), run_with("bbb"))  # an older run says nothing
