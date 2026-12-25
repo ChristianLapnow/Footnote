@@ -40,6 +40,7 @@ from app.evaluate import (
     rank_of_first_hit,
     retrieval_numbers,
     run_as_json,
+    save_run,
     summary_numbers,
 )
 from app.schemas import AskOut
@@ -536,6 +537,7 @@ def test_the_answer_numbers_count_each_check() -> None:
     assert answer_numbers(answers_of_every_kind()) == {
         "asked": 8,
         "errors": 0,
+        "skipped": 0,
         "passed": 3,  # A, D and G
         "answerable": 6,
         "answered": 5,
@@ -1663,3 +1665,141 @@ def test_a_path_that_names_no_file_is_reported_instead_of_crashing(
 def test_the_command_refuses_a_commit_that_is_not_one(arguments: list[str]) -> None:
     with pytest.raises(SystemExit):
         main(arguments)
+
+
+# --- Found in review: every question is asked, an error or skipped ---------------
+
+
+def test_a_question_never_asked_because_its_company_lookup_failed_is_an_error_too() -> None:
+    lookup_failed = Result(question("L"), error="No company found for ticker L.")
+    # The search failed here, but the question was still answered: that is no answer error.
+    search_failed = Result(
+        question("S"),
+        error="Search is unavailable.",
+        answer=Answer(True, "Yes [1].", (cited("x", "Item 1A"),)),
+    )
+    not_ready = Result(question("N"), skipped="its report is not processed")
+    results = [*with_one_error(), lookup_failed, search_failed, not_ready]
+
+    numbers = answer_numbers(results)
+    lines = answer_summary(results)
+
+    assert (numbers["asked"], numbers["errors"], numbers["skipped"]) == (9, 2, 1)
+    assert numbers["asked"] + numbers["errors"] + numbers["skipped"] == len(results)
+    apart = lines[lines.index("Could not be asked, so not counted above: 2") + 1 :]
+    assert apart == [
+        "  X (number): What could go wrong at X?",
+        "      The model is not running.",
+        "  L (specific): What could go wrong at L?",
+        "      No company found for ticker L.",
+    ]
+
+
+def test_every_question_of_a_real_run_is_asked_an_error_or_skipped(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    api = api_with_every_company_ready()
+    del api.filings["UAL"]  # the lookup of one company fails
+    saved_to = tmp_path / "run.json"
+
+    main(
+        ["--local", "--json", str(saved_to)],
+        transport=httpx2.MockTransport(api.handle),
+        build_local_asker=lambda: turn_everything_down,
+    )
+
+    numbers = json.loads(saved_to.read_text(encoding="utf-8"))["summary"]["answers"]["all"]
+    about_united = sum(entry["ticker"] == "UAL" for entry in entries())
+    assert about_united > 0
+    assert numbers["errors"] == about_united
+    assert numbers["asked"] + numbers["errors"] + numbers["skipped"] == len(entries())
+    assert f"Could not be asked, so not counted above: {about_united}" in capsys.readouterr().out
+
+
+def test_saving_tells_a_file_that_could_not_be_moved_from_one_that_could_not_be_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.evaluate import NotMoved
+
+    target = tmp_path / "run.json"
+
+    def cut_off(self: Path, text: str, **options: Any) -> int:
+        self.write_bytes(text.encode()[:10])
+        raise OSError("No space left on device")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "write_text", cut_off)
+        with pytest.raises(OSError) as problem:
+            save_run(target, {"complete": True})
+    assert not isinstance(problem.value, NotMoved)
+    assert list(tmp_path.iterdir()) == []  # the half-written file is not left behind
+
+    def locked(source: Any, destination: Any) -> None:
+        raise PermissionError("the file is open in another program")
+
+    monkeypatch.setattr("app.evaluate.os.replace", locked)
+    with pytest.raises(NotMoved):
+        save_run(target, {"complete": True})
+    assert json.loads((tmp_path / "run.json.partial").read_text(encoding="utf-8")) == {
+        "complete": True
+    }
+
+
+def test_a_last_save_that_could_not_be_written_does_not_claim_the_whole_run_is_kept(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = api_with_every_company_ready()
+    saved_to = tmp_path / "run.json"
+    write_text = Path.write_text
+    writes = 0
+
+    def full_after_two(self: Path, text: str, **options: Any) -> int:
+        nonlocal writes
+        writes += 1
+        if writes > 2:
+            self.write_bytes(text.encode()[:10])
+            raise OSError("No space left on device")
+        return write_text(self, text, **options)
+
+    monkeypatch.setattr(Path, "write_text", full_after_two)
+
+    exit_code = main(["--json", str(saved_to)], transport=httpx2.MockTransport(api.handle))
+
+    assert exit_code == 1
+    printed = capsys.readouterr().out
+    assert "could not be saved" in printed
+    assert "The whole run is in" not in printed
+    assert f"{saved_to} holds an unfinished run, the last that could be saved" in printed
+    kept = json.loads(saved_to.read_text(encoding="utf-8"))
+    assert (kept["complete"], len(kept["questions"])) == (False, 2)
+
+
+def test_the_command_fails_when_asking_was_on_and_no_question_got_an_answer(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    api = api_with_every_company_ready()
+
+    def model_is_down(filing_id: int, text: str) -> Answer:
+        raise Failed("The model is not running.")
+
+    exit_code = main(
+        ["--local"],
+        transport=httpx2.MockTransport(api.handle),
+        build_local_asker=lambda: model_is_down,
+    )
+
+    assert exit_code == 1
+    printed = capsys.readouterr().out
+    assert "found first:" in printed  # the search was still scored
+    assert "No question got an answer" in printed
+
+
+def test_comparing_warns_when_the_two_runs_used_different_questions() -> None:
+    def run_with(questions_hash: str | None) -> dict[str, Any]:
+        details = None if questions_hash is None else {"questions_sha256": questions_hash}
+        return run_as_json(answers_of_every_kind(), limit=5, ask=True, local=True, details=details)
+
+    warning = "The two runs did not use the same questions file, so their numbers may not compare."
+    assert compare_runs(run_with("aaa"), run_with("bbb"))[0] == warning
+    assert warning not in compare_runs(run_with("aaa"), run_with("aaa"))
+    assert warning not in compare_runs(run_with(None), run_with("bbb"))  # an older run says nothing

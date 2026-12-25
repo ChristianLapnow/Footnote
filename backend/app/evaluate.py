@@ -43,9 +43,11 @@ it asks is recorded there and counts towards the day's limit.)
     python -m app.evaluate --compare old.json new.json  what changed between two runs
     python -m app.evaluate --api-url http://...   an API somewhere else
 
-A question the model server or the API failed on is an error, not a wrong
-answer: it is listed apart and left out of every score, in the printed report
-and in the saved file alike.
+A question that got no answer because the model server or the API failed is
+an error, not a wrong answer: it is listed apart and left out of every answer
+score, in the printed report and in the saved file alike. (The search is still
+scored for it where the search itself worked.) Every question is then one of
+three things: asked, an error, or skipped because its report is not processed.
 
 With --json the file is written again after every question, so a run that is
 cut short keeps what it had. Such a file says "complete": false, and --compare
@@ -56,6 +58,7 @@ read from git where git can be asked. Inside the container it cannot, so pass
 """
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -245,6 +248,19 @@ class Result:
         return check_mentions(everything, self.question.expected_points)
 
     @property
+    def not_asked_because(self) -> str | None:
+        """Why a question that was to be answered got no answer. None if it got one.
+
+        Either asking itself failed, or the question never came to be asked
+        because looking up its company or filing failed. A search that failed
+        is no reason: the question is asked all the same. Nor is a question
+        that was skipped, which is counted as skipped.
+        """
+        if self.answer is not None or self.skipped is not None:
+            return None
+        return self.ask_error or self.error
+
+    @property
     def failures(self) -> list[str]:
         """Everything wrong with the answer, in words. Empty for one that passed."""
         return answer_failures(self)
@@ -428,8 +444,9 @@ def retrieval_numbers(results: Sequence[Result], limit: int) -> dict[str, float]
 def answer_numbers(results: Sequence[Result]) -> dict[str, float]:
     """The answers' scores over the questions that were asked and got a reply.
 
-    "errors" counts the questions that got none because asking failed. They are
-    in no other number here.
+    "errors" counts the questions that got none because something failed, and
+    "skipped" those whose report is not processed. Neither is in any other
+    number here, and with "asked" they add up to every question.
     """
     asked = [result for result in results if result.answer is not None]
     answerable = [result for result in asked if result.question.answerable]
@@ -440,7 +457,8 @@ def answer_numbers(results: Sequence[Result]) -> dict[str, float]:
     with_points = [result for result in answerable if result.question.expected_points]
     numbers: dict[str, float] = {
         "asked": len(asked),
-        "errors": sum(result.ask_error is not None for result in results),
+        "errors": sum(result.not_asked_because is not None for result in results),
+        "skipped": sum(result.skipped is not None for result in results),
         "passed": sum(result.passed is True for result in asked),
         "answerable": len(answerable),
         "answered": len(answered),
@@ -584,13 +602,13 @@ def answer_summary(results: Sequence[Result]) -> list[str]:
         lines.append(f"  {question.ticker} ({question.kind}): {_shorten(question.question)}")
         lines.extend(f"      {failure}" for failure in result.failures)
 
-    errors = [result for result in results if result.ask_error is not None]
+    errors = [result for result in results if result.not_asked_because is not None]
     if errors:
         lines.append(f"Could not be asked, so not counted above: {len(errors)}")
         for result in errors:
             question = result.question
             lines.append(f"  {question.ticker} ({question.kind}): {_shorten(question.question)}")
-            lines.append(f"      {result.ask_error}")
+            lines.append(f"      {result.not_asked_because}")
     return lines
 
 
@@ -642,18 +660,31 @@ def save_run(path: Path, run: dict[str, Any]) -> None:
 
     It is written beside the file first and then moved over it. A run that is
     cut short while writing therefore leaves the last whole file in place.
+    Raises NotMoved if it was written but could not be moved, and another
+    OSError if it could not be written, in which case nothing is left beside.
     """
     beside = path.with_name(f"{path.name}.partial")
-    beside.write_text(json.dumps(run, indent=2, ensure_ascii=False), encoding="utf-8")
-    os.replace(beside, path)
-
-
-def _beside(path: Path) -> Path | None:
-    """Where save_run writes before it moves the file into place. None for a path with no name."""
     try:
-        return path.with_name(f"{path.name}.partial")
-    except ValueError:
-        return None
+        beside.write_text(json.dumps(run, indent=2, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        with contextlib.suppress(OSError):
+            beside.unlink(missing_ok=True)  # half a file is worse than none
+        raise
+    try:
+        os.replace(beside, path)
+    except OSError as error:
+        raise NotMoved(str(error)) from error
+
+
+class NotMoved(OSError):
+    """A run was written whole beside its file, but could not be moved over it."""
+
+
+def _is_unfinished_run(path: Path) -> bool:
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("complete") is False
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 def run_details(
@@ -761,7 +792,13 @@ def _check_as_json(check: Check | None) -> dict[str, Any] | None:
 
 def compare_runs(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
     """What differs between two saved runs: the summary numbers, then question by question."""
-    lines = ["Summary numbers that changed:"]
+    lines = []
+    hashes = [(run.get("run") or {}).get("questions_sha256") for run in (old, new)]
+    if all(hashes) and hashes[0] != hashes[1]:
+        lines.append(
+            "The two runs did not use the same questions file, so their numbers may not compare."
+        )
+    lines.append("Summary numbers that changed:")
     before, after = _flatten(old["summary"]), _flatten(new["summary"])
     changed = [key for key in before if key in after and before[key] != after[key]]
     for key in changed:
@@ -1239,12 +1276,17 @@ def main(
         save(results, complete=True)
         if not_saved:
             print(f"The results could not be saved to {options.json}: {not_saved[0]}")
-            beside = _beside(options.json)
-            if beside is not None and beside.exists():
+            if isinstance(not_saved[0], NotMoved):
                 # Written, but not moved into place: the file was locked, say.
-                print(f"The whole run is in {beside}")
+                print(f"The whole run is in {options.json}.partial")
+            elif _is_unfinished_run(options.json):
+                print(f"{options.json} holds an unfinished run, the last that could be saved")
             return 1
         print(f"Saved to {options.json}")
+    if ask and not any(result.answer is not None for result in results):
+        # A script that reads the exit code must not take this for a run with answers.
+        print("No question got an answer. The reasons are listed above.")
+        return 1
     if anything_evaluated(results):
         return 0
     print("Nothing could be evaluated. The reasons are listed above.")

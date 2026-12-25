@@ -284,8 +284,13 @@ docker compose exec api python -m app.evaluate --local --json /tmp/run.json --co
   There is no git inside the container, so the commit has to be passed in as above. Left out,
   it is recorded as unknown; the script never guesses it.
 - A question the model server or the API fails on is an error, not a wrong answer. It is
-  listed under "Could not be asked" and left out of every score, in the printed report and in
-  the saved file alike. Rerun to get an answer for it.
+  listed under "Could not be asked" and left out of every answer score, in the printed report
+  and in the saved file alike. The search is still scored for it if the search worked. Rerun
+  to get an answer for it. If no question gets an answer at all, the command exits with an
+  error.
+- `/tmp/run.json` is inside the container and goes when the container is recreated. To keep a
+  run, copy it out: `docker compose cp api:/tmp/run.json $HOME\footnote-run.json`.
+- `--compare` warns when the two runs did not use the same questions file.
 
 A question passes only if it passes every check that applies to it:
 
