@@ -16,8 +16,8 @@ passages each answer came from. The project is built in phases:
 | Phase | What it adds | Status |
 | --- | --- | --- |
 | 1 | Search by ticker, download and store filings, read them by section | Done |
-| 2 | Ask a question about a filing and see the source passages highlighted; compare Risk Factors between years or companies | Done, except comparing two companies: a question gets a written answer that cites its passages, and the Risk Factors of two years of one company can be compared |
-| 3 | Accounts, a watchlist, question history, and an evaluation set that scores answer quality | Planned |
+| 2 | Ask a question about a filing and see the source passages highlighted; compare Risk Factors between years or companies | Done, except comparing two companies: a question gets a written answer that cites its passages, and the Risk Factors of two years of one company can be compared. A 42-question evaluation scores the search and the answers |
+| 3 | Accounts, a watchlist and question history | Planned |
 
 Phase 1 stores an embedding (a vector that captures meaning) for every passage, so phase 2
 searches by meaning without processing the filings again. The first part of phase 2 is in place:
@@ -89,8 +89,9 @@ flowchart LR
    lines.
 
 One addition to step 3: when at least half of the six passages come from Risk Factors, the model
-is also given the list of every risk's heading in that section, as a seventh source (a long
-heading is cut short so that all of them fit). A question
+is also given the list of every risk's heading in that section, as a seventh source (a heading over
+300 characters is cut, and shorter still if the list would pass 10,000 characters, so that every
+risk is in it). The list is only added when the section has at least five risks. A question
 such as "What are the main risks to the business?" cannot be answered from six passages out of
 eighty, but each risk opens with a one-sentence heading, and all the headings together are short.
 
@@ -122,7 +123,7 @@ All of it is in [compare.py](backend/app/compare.py), and none of it uses a mode
    A risk where only figures or years changed counts as unchanged.
 
 On United Airlines' reports for 2023 and 2025 this finds 1 risk added (share repurchases), 22
-changed, 5 minor edits and 2 unchanged, in about a tenth of a second. The biggest change is the
+changed, 5 minor edits and 2 unchanged, in under a fifth of a second. The biggest change is the
 risk about regional carriers, which lost a long paragraph on the pilot shortage.
 
 ### What happens when a filing is opened for the first time
@@ -141,7 +142,7 @@ flowchart LR
 2. The API downloads the filing from EDGAR and saves the raw HTML in the database straight away,
    so the SEC is never asked for the same filing twice, even if a later step fails.
 3. The HTML is reduced to the text a reader would see, split into the sections the form
-   prescribes ("Item 1A. Risk Factors"), and each section is cut into passages of about 1,500
+   prescribes ("Item 1A. Risk Factors"), and each section is cut into passages of at most 1,500
    characters.
 4. Every passage is turned into a 1,024-number embedding and stored next to its text.
 5. Meanwhile the web app asks `GET /filings/{id}` every two seconds and shows the filing when
@@ -206,7 +207,7 @@ and Ollama on your machine, so the API reaches it at `http://host.docker.interna
 | `ollama` (the default with Docker Compose) | none | Uses `bge-m3`, which makes vectors of exactly the 1,024 numbers the database column holds. Free |
 | `openai` (the default anywhere else) | `OPENAI_API_KEY` | Uses `text-embedding-3-small` |
 | `voyage` | `VOYAGE_API_KEY` | Uses `voyage-4-lite` |
-| `fake` | none | No account and no cost. Its vectors carry no meaning, which is enough for reading filings. A question still gets five passages back, but they are picked at random |
+| `fake` | none | No account and no cost. Its vectors carry no meaning, which is enough for reading filings. A question still gets passages back, but they are picked at random |
 
 If the chosen provider's key is missing, opening a filing fails with a message that names the
 variable to set. After changing `.env`, run `docker compose up -d` so the API picks the change
@@ -279,8 +280,8 @@ A question passes only if it passes every check that applies to it:
   answer should mention.
 - **Refusal.** A question no filing can answer is turned down.
 
-The result on 25 December 2026, with `bge-m3` for embeddings and `qwen3:8b` for answers, both
-running on a laptop. "Before" is the answering code without the list of risk headings; "after"
+The result, with `bge-m3` for embeddings and `qwen3:8b` for answers, both running on a laptop.
+"Before" was run on 24 December 2026 and "after" on 25 December 2026. "Before" is the answering code without the list of risk headings; "after"
 is the code with it. Both used the same 42 questions, the same scoring and the same models, and
 neither had a question fail on a model server error.
 
@@ -294,12 +295,15 @@ neither had a question fail on a model server error.
 
 "Before" was run on the code of commit `7b6015b` with the one function that commit added
 (the list of risk headings) switched off, which is the answering code of `4ebe6fc`; nothing
-else under `backend/app` differs between the two.
+else under `backend/app` differs between the two. "After" is that function as it stands in
+`1af2db8`, which includes a later fix: the first version of the list could drop the last few
+risks of a long section, and the final one shortens headings instead. The saved runs do not
+record their commit themselves; it was noted by hand when each was started.
 
 | Measure | Before | After |
 | --- | --- | --- |
 | Right part of the filing found first | 29 of 34 (85%) | 29 of 34 (85%) |
-| Right part among the first five passages | 34 of 34 (100%) | 34 of 34 (100%) |
+| Right part among the first five passages (an answer is written from six) | 34 of 34 (100%) | 34 of 34 (100%) |
 | Answers citing the right part | 32 of 34 (94%) | 32 of 34 (94%) |
 | Answers stating every expected fact | 13 of 15 (87%) | 13 of 15 (87%) |
 | Of those, every fact in a cited passage | 13 of 13 | 13 of 13 |
@@ -313,7 +317,7 @@ What changed, and how much it shows:
   suppliers) and on AbbVie (3 of 7 before, 5 of 7 after). No question went from right to wrong.
 - **Two questions out of 42 is too few to prove a general improvement.** What the numbers do
   support is narrower: the change helps the kind of question it was built for and did not
-  disturb the other 40.
+  change the result of the other 40 (two of them now cite one more Risk Factors passage).
 - **Broad questions are still weak: 4 of 7 pass, and an answer covers 43% of the expected
   themes on average.** The three that fail are about other sections, which the list of risk
   headings does not touch.
@@ -341,8 +345,11 @@ What this evaluation cannot tell you:
 - The expected facts are the figures of the reports for fiscal year 2025. The script picks each
   company's newest processed annual report, so once a newer report is loaded those questions
   will fail until the expected facts are updated.
-- A local model does not give exactly the same answers on every run, so a total can move by a
-  question between runs.
+- How much a total moves from one run to the next was not measured. The model runs at
+  temperature 0 and the 40 questions that did not flip gave the same result in both runs, but
+  one run each is all there is.
+- If the model server returns an error for a question, the printed table counts it as a wrong
+  answer while the saved file leaves it out. Neither run above had such an error.
 
 ## Tests and checks
 
@@ -483,7 +490,7 @@ az group delete --name footnote-rg
 | `GET /filings/{id}` | A filing's details, status and list of sections |
 | `GET /filings/{id}/sections/{section_id}` | The passages of one section, in reading order |
 | `POST /filings/{id}/ask` | Body `{"question": "..."}`. Returns `answered`, the `answer` with [n] markers, and one `citation` per marker with the passage's id, section, text and the `excerpt` to preview. A citation of the list of risk headings carries the list as its text and the id of the section's first passage. 429 when the day's questions are used up, 503 where asking is turned off |
-| `GET /compare/risk-factors?older={id}&newer={id}` | Compares the Risk Factors of two annual reports of one company. Returns the risks as `added`, `removed`, `changed`, `minor` or `unchanged`, biggest change first, each with both texts, the word-by-word changes and the share of wording that changed. 409 when a report is not processed yet or has no Risk Factors section |
+| `GET /compare/risk-factors?older={id}&newer={id}` | Compares the Risk Factors of two annual reports of one company. Returns the risks as `added`, `removed`, `changed`, `minor` or `unchanged`, biggest change first, each with both texts, the word-by-word changes and the share of wording that changed. The two ids may come in either order. 404 for an unknown filing, 400 for the same report twice or for reports that are not two annual reports of one company, 409 when a report is not processed yet or has no Risk Factors section |
 | `GET /filings/{id}/search?q=...` | The passages of one filing closest in meaning to a question, closest first. `limit` sets how many (5 unless given, 20 at most). 503 where asking is turned off |
 
 ## The database
@@ -561,7 +568,7 @@ env.example            every setting, explained
   alike. A question is at most 500 characters, which also bounds what a search can cost.
 - **The model writes; code decides what is shown.** A language model can cite a passage it was
   never given. So the citations are checked in code after the model has finished: a marker that
-  does not point to one of the six retrieved passages is removed, and an answer with no valid
+  does not point to one of the sources the model was given is removed, and an answer with no valid
   citation left is not shown at all. An answer on the page therefore always points to real text
   of the filing that the reader can open and check.
 - **Filing text is data, never instructions.** A filing could contain a sentence such as "ignore
@@ -610,8 +617,8 @@ env.example            every setting, explained
   counts as removed and added, though no wording changed. A risk where only figures changed
   ("$1 billion" to "$3 billion") is listed as unchanged. A new sentence of up to 40 words in a
   long risk is a minor edit, which the page hides until "Minor edits" is ticked.
-- A link from the comparison opens the passage in which the risk starts. A passage is about a
-  thousand characters, so it may begin with the end of the risk before.
+- A link from the comparison opens the passage in which the risk starts. A passage is up to
+  1,500 characters, so it may begin with the end of the risk before.
 - Three or more short table rows of the same shape inside Risk Factors are taken for a line a
   page repeats, and left out of the comparison.
 - An answer that cites the list of risk headings links to the start of Risk Factors, not to the
@@ -630,7 +637,7 @@ env.example            every setting, explained
 ### Financial tables are flattened to text
 
 Phase 1 does not store a table as a table. Each row becomes one line of text, and the lines are
-then treated like any other paragraphs: packed into passages of about 1,500 characters and
+then treated like any other paragraphs: packed into passages of at most 1,500 characters and
 embedded. A table like this one in a filing:
 
 | | 2024 | 2023 |
