@@ -1,0 +1,63 @@
+commit f11a08cb1da762eeba986a325d07e51839dbbfff clean
+MSFT  hit at 1  What are the main risks to the business?
+      passages found mention points: 4 of 7, missing: large cloud and AI investments may not pay off, harm or liability from how AI is built and used, datacenter capacity, power and component supply, and outages
+      asked: answered, citing Item 1A, Item 1A, Item 1A, Item 1A, Item 1A, Item 1A
+      points covered: 3 of 7, missing: large cloud and AI investments may not pay off, harm or liability from how AI is built and used, datacenter capacity, power and component supply, and outages, laws and regulation, including antitrust
+      FAILED
+CVX   hit at 1  What are the main risks to the business?
+      passages found mention points: 5 of 7, missing: failing to replace the oil and gas it produces, the Hess acquisition not delivering its expected benefits
+      asked: answered, citing Item 1A, Item 1A, Item 1A, Item 1A, Item 1A, (no item)
+      points covered: 4 of 7, missing: failing to replace the oil and gas it produces, political instability, sanctions and government or tax action, climate change, greenhouse gas regulation and ESG pressure
+      passed
+CAT   hit at 1  What are the main risks to the business?
+      passages found mention points: 5 of 7, missing: supply chain disruption and material costs, Cat Financial and funding: credit losses, liquidity, credit ratings
+      asked: answered, citing Item 1A, Item 1A, Item 1A, Item 1A, Item 1A
+      points covered: 2 of 7, missing: cyclical demand tied to the economy and customers' spending, supply chain disruption and material costs, competition and pricing pressure, cybersecurity and information technology threats, environmental, emissions and climate regulation
+      FAILED
+VZ    hit at 1  What are the main risks to the business?
+      passages found mention points: 5 of 7, missing: network and system failures or outages, large debt and the cost of financing
+      asked: answered, citing Item 1A, Item 1A, Item 1A, Item 1A, Item 1A
+      points covered: 3 of 7, missing: competition, network and system failures or outages, large debt and the cost of financing, lawsuits, including lead-sheathed cables
+      FAILED
+NKE   hit at 1  What are the main risks to the business?
+      passages found mention points: 7 of 7
+      asked: answered, citing Item 1A, Item 1A, Item 1A, Item 1A, Item 1A
+      points covered: 0 of 7, missing: damage to the brand and reputation, including through endorsers, misjudging consumer preferences and demand, and inventory, intense competition, the world economy and currency swings, reliance on contract manufacturers and the supply chain, tariffs and trade policy, technology failures, cyberattacks and data privacy
+      FAILED
+DIS   hit at 1  What are the main risks to the business?
+      passages found mention points: 4 of 7, missing: uncontrollable events that disrupt travel and the parks, competition, renewing programming rights and distribution contracts
+      asked: answered, citing Item 1A, Item 1A, Item 1A, Item 1A, Item 1A, Item 1A
+      points covered: 4 of 7, missing: technology change and the shift from linear TV to streaming, competition, renewing programming rights and distribution contracts
+      passed
+
+Retrieval: how often a passage from the right part of the filing was found
+  found first:           6 of 6 (100%)
+  among the first 3:     6 of 6 (100%)
+  among the first 5:     6 of 6 (100%)
+  mean reciprocal rank:  1.00 (1.00 would mean the right part always came first)
+  broad questions: 71% of the expected points appear in the passages found, on average
+
+Answers:
+  questions the filing can answer that got an answer:   6 of 6 (100%)
+  of those, answers that cite the right part:           6 of 6 (100%)
+  questions it cannot answer that were turned down:     0 of 0
+  answers that state every expected fact:               0 of 0
+  of those, every fact is in a cited passage:           0 of 0
+  broad questions, expected points covered on average:  38% (over 6)
+Passed every check, by kind:
+  all:            2 of 6 (33%)
+  broad:          2 of 6 (33%)
+Failures:
+  MSFT (broad): What are the main risks to the business?
+      points 3 of 7, missing: large cloud and AI investments may not pay off, harm or liability from how AI is built and used, datacenter capacity, power and component supply, and outages, laws and regulation, including antitrust
+  CAT (broad): What are the main risks to the business?
+      points 2 of 7, missing: cyclical demand tied to the economy and customers' spending, supply chain disruption and material costs, competition and pricing pressure, cybersecurity and information technology threats, environmental, emissions and climate regulation
+  VZ (broad): What are the main risks to the business?
+      points 3 of 7, missing: competition, network and system failures or outages, large debt and the cost of financing, lawsuits, including lead-sheathed cables
+  NKE (broad): What are the main risks to the business?
+      points 0 of 7, missing: damage to the brand and reputation, including through endorsers, misjudging consumer preferences and demand, and inventory, intense competition, the world economy and currency swings, reliance on contract manufacturers and the supply chain, tariffs and trade policy, technology failures, cyberattacks and data privacy
+
+Run: commit f11a08cb1da762eeba986a325d07e51839dbbfff, no uncommitted changes; models bge-m3 and qwen3:8b; list of risk headings: off
+Answers for which a list of risk headings was available: 5 of 6
+The results could not be saved to <Windows temp folder>/unseen-off.json: [Errno 2] No such file or directory: '<Windows temp folder>/unseen-off.json.partial'
+
