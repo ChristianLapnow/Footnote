@@ -95,6 +95,25 @@ def test_the_passage_closest_to_the_question_comes_first(
     assert best["section_title"] == section["title"]
 
 
+def test_each_result_previews_the_part_of_the_passage_closest_to_the_question(
+    client: TestClient, filing_id: int, db: Session
+) -> None:
+    question = "Did the company sell more widgets at higher prices?"
+    found = client.get(f"/filings/{filing_id}/search", params={"q": question}).json()["results"]
+    filler = "Nothing in this sentence has anything to do with it at all. " * 12
+    ending = "Widgets sold at higher prices."
+    db.execute(
+        update(Passage).where(Passage.id == found[0]["passage_id"]).values(text=filler + ending)
+    )
+    db.commit()
+
+    results = client.get(f"/filings/{filing_id}/search", params={"q": question}).json()["results"]
+
+    changed = next(r for r in results if r["passage_id"] == found[0]["passage_id"])
+    assert changed["excerpt"] == "…" + ending
+    assert all(result["excerpt"] for result in results)
+
+
 def test_results_are_ordered_from_closest_to_furthest(client: TestClient, filing_id: int) -> None:
     response = client.get(
         f"/filings/{filing_id}/search", params={"q": "When was the company founded?"}

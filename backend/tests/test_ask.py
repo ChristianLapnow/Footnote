@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.answering import ANSWERS_OFF_MESSAGE, NOT_FOUND_ANSWER, AnswerError, Draft, Source
 from app.config import get_settings
 from app.deps import get_answerer, get_embedder
+from app.excerpts import best_excerpt
 from app.main import app
 from app.models import Passage, Question
 from tests.fake_sec import FakeSec, filing_row
@@ -91,7 +92,27 @@ def test_an_answer_comes_back_with_the_passage_it_cites(client: TestClient, fili
         "section_item": "Item 7",
         "section_title": closest[0]["section_title"],
         "text": closest[0]["text"],
+        "excerpt": best_excerpt(closest[0]["text"], QUESTION, also="Revenue grew 10% [1]."),
     }
+
+
+def test_a_citation_previews_the_part_of_its_passage_the_answer_rests_on(
+    client: TestClient, filing_id: int, db: Session
+) -> None:
+    # Make the cited passage long, with the sentence that matters at its end.
+    closest = client.get(f"/filings/{filing_id}/search", params={"q": QUESTION}).json()["results"]
+    filler = "Nothing in this sentence has anything to do with it at all. " * 12
+    ending = "Pelicans migrate in winter."
+    db.execute(
+        update(Passage).where(Passage.id == closest[0]["passage_id"]).values(text=filler + ending)
+    )
+    db.commit()
+    use(ScriptedAnswerer(Draft(answered=True, text="Pelicans migrate in winter [1].")))
+
+    [citation] = ask(client, filing_id).json()["citations"]
+
+    assert citation["excerpt"] == "…" + ending
+    assert citation["text"] == filler + ending
 
 
 def test_the_model_is_given_the_closest_passages_numbered_from_one(

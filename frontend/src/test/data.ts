@@ -72,6 +72,7 @@ export const FOUND_PASSAGES: SearchResponse = {
       section_item: 'Item 1A',
       section_title: 'Risk Factors',
       text: 'Demand for phones may fall.',
+      excerpt: 'Demand for phones may fall.',
       score: 0.71,
     },
     {
@@ -80,6 +81,7 @@ export const FOUND_PASSAGES: SearchResponse = {
       section_item: 'Item 1',
       section_title: 'Business',
       text: 'The Company designs phones.\nIt also sells services.',
+      excerpt: '…It also sells services.',
       score: 0.42,
     },
   ],
@@ -98,6 +100,7 @@ export const ANSWER: AskResponse = {
       section_item: 'Item 1A',
       section_title: 'Risk Factors',
       text: 'Demand for phones may fall.',
+      excerpt: 'Demand for phones may fall.',
     },
     {
       number: 2,
@@ -106,6 +109,7 @@ export const ANSWER: AskResponse = {
       section_item: 'Item 1',
       section_title: 'Business',
       text: 'The Company designs phones.\nIt also sells services.',
+      excerpt: '…It also sells services.',
     },
   ],
 }
@@ -116,4 +120,121 @@ export const NO_ANSWER: AskResponse = {
   answered: false,
   answer: 'This filing does not appear to answer that question.',
   citations: [],
+}
+
+// ---------- Comparing Risk Factors between two annual reports ----------
+
+import type { RiskComparison } from '../types'
+
+function unitedReport(id: number, year: number, status: Company['filings'][number]['status']) {
+  return {
+    id,
+    accession_number: `0000100517-${year + 1}-0000${id}`,
+    form_type: '10-K',
+    filing_date: `${year + 1}-02-15`,
+    period_end: `${year}-12-31`,
+    source_url: `https://www.sec.gov/Archives/edgar/data/100517/${id}/k.htm`,
+    status,
+  }
+}
+
+/** A company with three annual reports. The middle one, 2024, has never been opened. */
+export const UNITED: Company = {
+  cik: 100517,
+  name: 'United Airlines Holdings, Inc.',
+  tickers: ['UAL'],
+  filings: [
+    unitedReport(49, 2025, 'ready'),
+    { ...unitedReport(50, 2025, 'listed'), form_type: '10-Q', period_end: '2025-09-30' },
+    unitedReport(53, 2024, 'listed'),
+    unitedReport(57, 2023, 'ready'),
+  ],
+}
+
+/**
+ * United's 2023 and 2025 Risk Factors: one risk of each kind, in the order the
+ * API sends them (biggest change first, then the minor edit, then unchanged).
+ * The removed risk comes before the added one on purpose: sorting by kind or
+ * by heading would swap them, so a page that re-sorts is caught.
+ */
+export const RISK_COMPARISON: RiskComparison = {
+  company_name: 'United Airlines Holdings, Inc.',
+  company_tickers: ['UAL'],
+  older: { filing_id: 57, period_end: '2023-12-31', filing_date: '2024-02-15', section_id: 567 },
+  newer: { filing_id: 49, period_end: '2025-12-31', filing_date: '2026-02-15', section_id: 296 },
+  summary: { added: 1, removed: 1, changed: 1, minor: 1, unchanged: 1 },
+  risks: [
+    {
+      status: 'removed',
+      heading: 'The pandemic reduced demand.',
+      similarity: null,
+      older: { passage_id: 9010, section_id: 567, text: 'COVID-19 cut demand for travel.' },
+      newer: null,
+      changes: [],
+      change_share: 1,
+      words_added: 0,
+      words_removed: 5,
+    },
+    {
+      status: 'added',
+      heading: 'Artificial intelligence brings new risks.',
+      similarity: null,
+      older: null,
+      newer: { passage_id: 3700, section_id: 296, text: 'Use of AI tools could cause harm.' },
+      changes: [],
+      change_share: 1,
+      words_added: 7,
+      words_removed: 0,
+    },
+    {
+      status: 'changed',
+      heading: 'Fuel prices affect results.',
+      similarity: 0.83,
+      older: { passage_id: 9001, section_id: 567, text: 'Fuel prices may hurt results.' },
+      newer: { passage_id: 3692, section_id: 296, text: 'Fuel prices will hurt results.' },
+      changes: [
+        { op: 'same', text: 'Fuel prices ' },
+        { op: 'removed', text: 'may ' },
+        { op: 'added', text: 'will ' },
+        { op: 'same', text: 'hurt results.' },
+      ],
+      change_share: 0.333,
+      words_added: 1,
+      words_removed: 1,
+    },
+    {
+      // The share is made up, as if the risk ran to pages: what matters is that it is under 1%.
+      status: 'minor',
+      heading: 'Weather can disrupt flights.',
+      similarity: 0.99,
+      older: { passage_id: 9030, section_id: 567, text: 'Storms may delay many flights.' },
+      newer: { passage_id: 3720, section_id: 296, text: 'Storms may delay flights.' },
+      changes: [
+        { op: 'same', text: 'Storms may delay ' },
+        { op: 'removed', text: 'many ' },
+        { op: 'same', text: 'flights.' },
+      ],
+      change_share: 0.004,
+      words_added: 0,
+      words_removed: 1,
+    },
+    {
+      status: 'unchanged',
+      heading: 'Labor disputes could disrupt operations.',
+      similarity: 1,
+      older: { passage_id: 9020, section_id: 567, text: 'Unions represent most employees.' },
+      newer: { passage_id: 3710, section_id: 296, text: 'Unions represent most employees.' },
+      changes: [],
+      change_share: 0,
+      words_added: 0,
+      words_removed: 0,
+    },
+  ],
+}
+
+/** Two reports whose Risk Factors read the same, word for word. */
+export const IDENTICAL_COMPARISON: RiskComparison = {
+  ...RISK_COMPARISON,
+  summary: { added: 0, removed: 0, changed: 0, minor: 0, unchanged: 1 },
+  risks: RISK_COMPARISON.risks.filter((risk) => risk.status === 'unchanged'),
 }

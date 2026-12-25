@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
-import { APPLE } from '../test/data'
+import { APPLE, UNITED } from '../test/data'
 import { jsonResponse, mockApi, renderApp } from '../test/helpers'
 
 test('shows the company and its reports, newest first, each linking to its reader', async () => {
@@ -52,4 +52,21 @@ test('a server that cannot be reached is reported plainly', async () => {
   expect(
     await screen.findByText('Can’t reach the server. Check your connection and try again.'),
   ).toBeInTheDocument()
+})
+
+test('a company with two or more annual reports offers to compare their Risk Factors', async () => {
+  mockApi({ 'GET /companies/UAL': UNITED })
+  renderApp('/company/UAL')
+
+  expect(
+    await screen.findByRole('link', { name: 'Compare Risk Factors between years' }),
+  ).toHaveAttribute('href', '/company/UAL/compare')
+})
+
+test('a company with fewer than two annual reports has nothing to compare', async () => {
+  mockApi({ 'GET /companies/AAPL': APPLE })
+  renderApp('/company/AAPL')
+
+  await screen.findByRole('heading', { name: 'Apple Inc.' })
+  expect(screen.queryByRole('link', { name: 'Compare Risk Factors between years' })).toBeNull()
 })

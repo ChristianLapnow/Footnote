@@ -64,6 +64,7 @@ export interface SearchResult {
   section_item: string
   section_title: string
   text: string
+  excerpt: string // the few lines of `text` closest to the question, chosen by the API
   score: number // how close it is to the question: 1 is the same meaning, 0 unrelated
 }
 
@@ -80,6 +81,7 @@ export interface Citation {
   section_item: string
   section_title: string
   text: string
+  excerpt: string // the few lines of `text` closest to the question and the answer
 }
 
 /** A written answer to a question about one filing, with the passages it cites. */
@@ -88,4 +90,54 @@ export interface AskResponse {
   answered: boolean // false when the filing does not answer the question
   answer: string // text with [n] markers; when not answered, a sentence saying so
   citations: Citation[]
+}
+
+/**
+ * How one risk differs between two annual reports of the same company.
+ * "minor" is a changed risk whose edit is tiny: under 5% of its wording and at most 40 words.
+ */
+export type RiskStatus = 'added' | 'removed' | 'changed' | 'minor' | 'unchanged'
+
+/** One of the two reports in a comparison, and where its Risk Factors section is. */
+export interface ComparedReport {
+  filing_id: number
+  period_end: string | null
+  filing_date: string
+  section_id: number
+}
+
+/** A risk as one report words it, with what is needed to open it in the reader. */
+export interface RiskSide {
+  passage_id: number
+  section_id: number
+  text: string // lines joined by "\n"; the first is usually the risk's heading
+}
+
+/** A run of words that stayed, left or arrived between the older and the newer wording. */
+export interface RiskChange {
+  op: 'same' | 'removed' | 'added'
+  text: string
+}
+
+export interface ComparedRisk {
+  status: RiskStatus
+  heading: string
+  similarity: number | null // how alike the two wordings are: 1 is word for word
+  older: RiskSide | null // null for a risk that was added
+  newer: RiskSide | null // null for a risk that was removed
+  changes: RiskChange[] // older to newer, word by word; filled for "changed" and "minor"
+  change_share: number // 0 to 1: the share of the wording added or removed; 1 for added and removed
+  words_added: number // for an added risk, its whole length in words
+  words_removed: number // for a removed risk, its whole length in words
+}
+
+/** The Risk Factors of two annual reports, set against each other. */
+export interface RiskComparison {
+  company_name: string
+  company_tickers: string[]
+  older: ComparedReport
+  newer: ComparedReport
+  summary: Record<RiskStatus, number>
+  // In the order to show them: the biggest changes first, then minor edits, then unchanged.
+  risks: ComparedRisk[]
 }

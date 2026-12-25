@@ -16,8 +16,8 @@ passages each answer came from. The project is built in phases:
 | Phase | What it adds | Status |
 | --- | --- | --- |
 | 1 | Search by ticker, download and store filings, read them by section | Done |
-| 2 | Ask a question about a filing and see the source passages highlighted; compare Risk Factors between years or companies | Part 1 done: a question gets a written answer that cites its passages. The comparison is not built yet |
-| 3 | Accounts, a watchlist, question history, and an evaluation set that scores answer quality | Planned |
+| 2 | Ask a question about a filing and see the source passages highlighted; compare Risk Factors between years or companies | Done, except comparing two companies: a question gets a written answer that cites its passages, and the Risk Factors of two years of one company can be compared. A 42-question evaluation scores the search and the answers |
+| 3 | Accounts, a watchlist and question history | Planned |
 
 Phase 1 stores an embedding (a vector that captures meaning) for every passage, so phase 2
 searches by meaning without processing the filings again. The first part of phase 2 is in place:
@@ -29,6 +29,12 @@ answer, the page says so instead of guessing.
 Answering runs on free models on your own machine, through [Ollama](https://ollama.com). The live
 demo has it turned off, and shows "Asking questions is available in the local demo." in place of
 the question box, so the public site cannot run up a bill.
+
+The second part of phase 2 compares the Risk Factors of two annual reports of one company. On a
+company's page, "Compare Risk Factors between years" lets you pick two years. The page lists the
+risks that were added, dropped or reworded, biggest change first, with the two wordings side by
+side and a link from each to its place in the filing. This is done in code, with no language
+model, so it costs nothing, gives the same result every time and works on the live demo too.
 
 ## How it fits together
 
@@ -74,10 +80,51 @@ flowchart LR
    passages of that filing closest to it are fetched.
 3. The model is given the question and those six passages, numbered, and told to answer from them
    alone, to cite a passage number for every claim, and to say so when they do not hold the answer.
-4. Code, not the model, then checks the answer: a citation to a passage that was not one of the
-   six is removed, and an answer left with no valid citation is replaced by "This filing does not
+4. Code, not the model, then checks the answer: a citation to a source that was not given
+   to the model is removed, and an answer left with no valid citation is replaced by "This filing does not
    appear to answer that question."
-5. The page shows the answer. Each [n] links to its passage in the filing's text.
+5. The page shows the answer. Each [n] links to its passage in the filing's text. Under the
+   answer, each source is previewed by the few lines of the passage that share the most words
+   with the question and the answer ([excerpts.py](backend/app/excerpts.py)), not by its first
+   lines.
+
+One addition to step 3: when at least half of the six passages come from Risk Factors, the model
+is also given the list of every risk's heading in that section, as a seventh source (a heading over
+300 characters is cut, and shorter still if the list would pass 10,000 characters, so that every
+risk is in it). The list is only added when the section has at least five risks. A question
+such as "What are the main risks to the business?" cannot be answered from six passages out of
+eighty, but each risk opens with a one-sentence heading, and all the headings together are short.
+
+### What happens when two years are compared
+
+```mermaid
+flowchart LR
+    two["Risk Factors<br/>of two annual reports"] --> risks["Split into risks<br/>at their headings"]
+    risks --> match["Matched by<br/>shared wording"]
+    match --> diff["Word-by-word<br/>difference"]
+    diff --> rank["Biggest change<br/>first"]
+```
+
+All of it is in [compare.py](backend/app/compare.py), and none of it uses a model.
+
+1. **Lines.** The section's passages are put back together into paragraphs. A line that a page
+   repeats at its top or bottom is dropped.
+2. **Risks.** A risk is a heading and the paragraphs under it. The stored text has no bold or
+   italics left, so a heading is recognised by its wording: a short line of one or two sentences
+   that stands above body text and does not open like a continuation ("In addition", "See").
+3. **Matching.** Capitals, punctuation and figures are set aside, and each risk becomes its set
+   of three-word runs. Two risks are the same risk when enough of those runs are shared, wherever
+   the risk stands in the section. So a risk that moved, or had a few words edited, is matched to
+   its earlier version and is not reported as new.
+4. **Difference.** Each matched pair is compared word by word. The share of words added or
+   removed says how much it changed.
+5. **Order.** Added, dropped and changed risks come first, biggest change first. A risk with
+   under 5% of its wording changed, and at most 40 words, is a "minor edit" and is listed apart.
+   A risk where only figures or years changed counts as unchanged.
+
+On United Airlines' reports for 2023 and 2025 this finds 1 risk added (share repurchases), 22
+changed, 5 minor edits and 2 unchanged, in under a fifth of a second. The biggest change is the
+risk about regional carriers, which lost a long paragraph on the pilot shortage.
 
 ### What happens when a filing is opened for the first time
 
@@ -95,7 +142,7 @@ flowchart LR
 2. The API downloads the filing from EDGAR and saves the raw HTML in the database straight away,
    so the SEC is never asked for the same filing twice, even if a later step fails.
 3. The HTML is reduced to the text a reader would see, split into the sections the form
-   prescribes ("Item 1A. Risk Factors"), and each section is cut into passages of about 1,500
+   prescribes ("Item 1A. Risk Factors"), and each section is cut into passages of at most 1,500
    characters.
 4. Every passage is turned into a 1,024-number embedding and stored next to its text.
 5. Meanwhile the web app asks `GET /filings/{id}` every two seconds and shows the filing when
@@ -160,7 +207,7 @@ and Ollama on your machine, so the API reaches it at `http://host.docker.interna
 | `ollama` (the default with Docker Compose) | none | Uses `bge-m3`, which makes vectors of exactly the 1,024 numbers the database column holds. Free |
 | `openai` (the default anywhere else) | `OPENAI_API_KEY` | Uses `text-embedding-3-small` |
 | `voyage` | `VOYAGE_API_KEY` | Uses `voyage-4-lite` |
-| `fake` | none | No account and no cost. Its vectors carry no meaning, which is enough for reading filings. A question still gets five passages back, but they are picked at random |
+| `fake` | none | No account and no cost. Its vectors carry no meaning, which is enough for reading filings. A question still gets passages back, but they are picked at random |
 
 If the chosen provider's key is missing, opening a filing fails with a message that names the
 variable to set. After changing `.env`, run `docker compose up -d` so the API picks the change
@@ -206,39 +253,109 @@ The twenty filings count towards the daily cap of 25 (`MAX_INGESTS_PER_DAY`).
 Nineteen of the twenty are split into the items the form prescribes. McDonald's annual report
 is the exception, for the reason given under [Known limitations](#known-limitations).
 
-### How good is the search?
+### How good are the search and the answers?
 
-[evaluate.py](backend/app/evaluate.py) puts the 18 questions in
-[eval_questions.json](backend/app/eval_questions.json) to the annual reports of the demo companies
-and reports how often a passage from the right part of the filing is among those found. Fourteen
-questions have a known home ("How could bad weather damage the business?" belongs to Item 1A);
-four cannot be answered from a filing at all ("What will the share price be next year?"), and
-check that the answer says so. Load the demo data first, then:
+[evaluate.py](backend/app/evaluate.py) puts the 42 questions in
+[eval_questions.json](backend/app/eval_questions.json) to the newest annual reports of eight demo
+companies. Eighteen questions are specific ("How could bad weather damage the business?"), nine
+ask for a number, seven are broad ("What are the main risks to the business?") and eight cannot
+be answered from a filing at all ("What will the share price be next year?"). Load the demo data
+first, then:
 
 ```powershell
-docker compose exec api python -m app.evaluate
+docker compose exec api python -m app.evaluate --local
 ```
 
-Add `--ask` to have every question answered as well, which takes a few minutes and uses 18 of the
-day's questions.
+Without `--local` only the search is scored. With it every question is also answered, by the
+app's own answering code inside this process, so a run takes about eleven minutes and does not
+use up the day's questions. (`--ask` asks through the site instead, and does.)
 
-The result on 23 December 2026, with `bge-m3` for embeddings and `qwen3:8b` for answers, both
-running on a laptop:
+A question passes only if it passes every check that applies to it:
 
-| Measure | Result |
-| --- | --- |
-| Right part of the filing found first | 11 of 14 (79%) |
-| Right part among the first three passages | 13 of 14 (93%) |
-| Right part among the first five passages | 14 of 14 (100%) |
-| Answerable questions that got an answer | 14 of 14 |
-| Of those, answers citing the right part | 12 of 14 (86%) |
-| Unanswerable questions turned down | 4 of 4 |
+- **Right part.** An answerable question is answered, and cites the part of the filing where
+  the answer is.
+- **Facts.** The answer states each expected fact, in any of the wordings listed for it.
+- **Grounding.** A passage the answer cites contains that fact.
+- **Coverage.** For a broad question, the answer mentions at least half of the themes a good
+  answer should mention.
+- **Refusal.** A question no filing can answer is turned down.
 
-This measures whether the search looks in the right place and whether the model declines when it
-should. It does not grade whether each written answer is correct: nobody has marked the answers
-by hand. Eighteen questions are also few, so the percentages are a rough guide. The two answers
-that cited another part were about where the shares trade (it cited Item 7, not Item 5) and
-about currency swings (it cited Items 1A and 8, not Item 7A).
+The result, with `bge-m3` for embeddings and `qwen3:8b` for answers, both running on a laptop.
+"Before" was run on 24 December 2026 and "after" on 25 December 2026. "Before" is the answering
+code without the list of risk headings; "after" is the code with it. Both used the same 42
+questions, the same scoring and the same models, and neither had a question fail on a model
+server error.
+
+| Kind of question | Before (`4ebe6fc`) | After (`1af2db8`) |
+| --- | --- | --- |
+| Specific (18) | 15 | 15 |
+| A number (9) | 8 | 8 |
+| Broad (7) | 2 | 4 |
+| Cannot be answered from a filing (8) | 8 | 8 |
+| **All (42)** | **33 (79%)** | **35 (83%)** |
+
+"Before" was run on the code of commit `7b6015b` with the one function that commit added
+(the list of risk headings) switched off, which is the answering code of `4ebe6fc`; nothing
+else under `backend/app` differs between the two. "After" is that function as it stands in
+`1af2db8`, which includes a later fix: the first version of the list could drop the last few
+risks of a long section, and the final one shortens headings instead. The saved runs do not
+record their commit themselves; it was noted by hand when each was started.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Right part of the filing found first | 29 of 34 (85%) | 29 of 34 (85%) |
+| Right part among the first five passages (an answer is written from six) | 34 of 34 (100%) | 34 of 34 (100%) |
+| Answers citing the right part | 32 of 34 (94%) | 32 of 34 (94%) |
+| Answers stating every expected fact | 13 of 15 (87%) | 13 of 15 (87%) |
+| Of those, every fact in a cited passage | 13 of 13 | 13 of 13 |
+| Broad questions: expected themes covered, on average | 33% | 43% |
+| Unanswerable questions turned down | 8 of 8 | 8 of 8 |
+
+What changed, and how much it shows:
+
+- Two questions went from wrong to right, both "What are the main risks to the business?": on
+  United (2 of 7 themes before, 5 of 7 after, now naming fuel prices, labour and aircraft
+  suppliers) and on AbbVie (3 of 7 before, 5 of 7 after). No question went from right to wrong.
+- **Two questions out of 42 is too few to prove a general improvement.** What the numbers do
+  support is narrower: the change helped on both questions of the kind it was built for in
+  this set, and did not change the result of the other 40 (two of them now cite one more Risk
+  Factors passage).
+- **Broad questions are still weak: 4 of 7 pass, and an answer covers 43% of the expected
+  themes on average.** The three that fail are about other sections, which the list of risk
+  headings does not touch.
+
+The seven questions that still fail:
+
+| Company | Question | What went wrong |
+| --- | --- | --- |
+| CME | On which stock exchange can I buy the shares? | Cites Item 7, not Item 5 |
+| Abbott | How much would a big swing in foreign currencies change results? | Cites Items 1A and 8, not Item 7A or 7 |
+| CME | How many contracts trade on an average day? | The figure is not in the answer |
+| Mondelez | Which firm audits the company, and since when? | Names the firm, not the year |
+| Abbott | What were the main reasons results changed this year? | 3 of 7 themes |
+| ADM | What were the main reasons results changed this year? | 1 of 7 themes |
+| Ulta | What is the company's plan for growing the business? | 0 of 7 themes |
+
+Two other ways of helping broad questions were tried and dropped: giving the model ten passages
+instead of six did not help, and choosing more varied passages made questions about numbers
+worse. Both were measured with an earlier, looser version of the scoring and their output was
+not kept, so no scores are given for them here.
+
+What this evaluation cannot tell you:
+
+- Whether the list of risk headings helps on other companies. It was developed and measured on
+  these same 42 questions. Only two of them ask for the main risks, United's and AbbVie's, and
+  those are the two that flipped. It has not been tried on a company outside the set.
+- It matches wordings. An answer can say the right thing in words that are not listed and fail,
+  or use a listed word without really covering the theme. Nobody has marked the answers by hand.
+- The expected facts are the figures of the reports for fiscal year 2025. The script picks each
+  company's newest processed annual report, so once a newer report is loaded those questions
+  will fail until the expected facts are updated.
+- How much a total moves from one run to the next was not measured. The model runs at
+  temperature 0 and the 40 questions that did not flip gave the same result in both runs, but
+  one run each is all there is.
+- If the model server returns an error for a question, the printed table counts it as a wrong
+  answer while the saved file leaves it out. Neither run above had such an error.
 
 ## Tests and checks
 
@@ -378,7 +495,8 @@ az group delete --name footnote-rg
 | `POST /filings/{id}/ingest` | Starts downloading and processing a filing; returns at once |
 | `GET /filings/{id}` | A filing's details, status and list of sections |
 | `GET /filings/{id}/sections/{section_id}` | The passages of one section, in reading order |
-| `POST /filings/{id}/ask` | Body `{"question": "..."}`. Returns `answered`, the `answer` with [n] markers, and one `citation` per marker with the passage's id, section and text. 429 when the day's questions are used up, 503 where asking is turned off |
+| `POST /filings/{id}/ask` | Body `{"question": "..."}`. Returns `answered`, the `answer` with [n] markers, and one `citation` per marker with the passage's id, section, text and the `excerpt` to preview. A citation of the list of risk headings carries the list as its text and the id of the section's first passage. 429 when the day's questions are used up, 503 where asking is turned off |
+| `GET /compare/risk-factors?older={id}&newer={id}` | Compares the Risk Factors of two annual reports of one company. Returns the risks as `added`, `removed`, `changed`, `minor` or `unchanged`, biggest change first, each with both texts, the word-by-word changes and the share of wording that changed. The two ids may come in either order. 404 for an unknown filing, 400 for the same report twice or for reports that are not two annual reports of one company, 409 when a report is not processed yet or has no Risk Factors section |
 | `GET /filings/{id}/search?q=...` | The passages of one filing closest in meaning to a question, closest first. `limit` sets how many (5 unless given, 20 at most). 503 where asking is turned off |
 
 ## The database
@@ -406,7 +524,10 @@ backend/
     ai.py              the one interface to embedding providers
     retrieval.py       the passages of a filing closest to a question
     answering.py       the one interface to answering models, the prompt, the citation check
-    evaluate.py        measures how often the right part of a filing is found
+    asking.py          one question, start to finish: passages, model, citation check
+    excerpts.py        which lines of a passage to preview under an answer
+    compare.py         compares the Risk Factors of two reports, in code
+    evaluate.py        scores the search and the answers on 42 questions
     seed.py            preloads the demo companies through the API
     reprocess.py       splits stored filings again after the splitting code changes
     sec/               the EDGAR client and its request throttle
@@ -418,7 +539,7 @@ frontend/
   src/
     api.ts             every call to the backend
     format.ts          dates and labels as shown on the page
-    pages/             the home, company, filing and not-found pages
+    pages/             the home, company, filing, comparison and not-found pages
     components/        the search box, the reader, the question box, the page frame
 scripts/
   deploy-azure.ps1     creates the Azure resources and deploys to them
@@ -453,7 +574,7 @@ env.example            every setting, explained
   alike. A question is at most 500 characters, which also bounds what a search can cost.
 - **The model writes; code decides what is shown.** A language model can cite a passage it was
   never given. So the citations are checked in code after the model has finished: a marker that
-  does not point to one of the six retrieved passages is removed, and an answer with no valid
+  does not point to one of the sources the model was given is removed, and an answer with no valid
   citation left is not shown at all. An answer on the page therefore always points to real text
   of the filing that the reader can open and check.
 - **Filing text is data, never instructions.** A filing could contain a sentence such as "ignore
@@ -490,7 +611,27 @@ env.example            every setting, explained
   answer the page says: "Tables in filings are stored as plain text, so check any number against
   the cited passage."
 - An answer is written from six passages, so a question whose answer is spread over a whole
-  section ("summarise the risks") gets a partial answer.
+  section gets a partial answer. Broad questions about risk are helped by the list of risk
+  headings; broad questions about other sections ("What were the main reasons results changed
+  this year?") are not, and the evaluation shows it.
+- The comparison finds headings from wording alone, so now and then a paragraph is taken for a
+  risk of its own. Such a paragraph is matched to the same paragraph in the other year, so it
+  does not show up as a new risk, but the count of risks can be one or two off. In a few filings
+  a closing note ("Cautionary statement regarding forward-looking statements") is listed as a
+  last risk.
+- "How much changed" counts words. A paragraph moved to another place inside the same risk
+  counts as removed and added, though no wording changed. A risk where only figures changed
+  ("$1 billion" to "$3 billion") is listed as unchanged. A new sentence of up to 40 words in a
+  long risk is a minor edit, which the page hides until "Minor edits" is ticked.
+- A link from the comparison opens the passage in which the risk starts. A passage is up to
+  1,500 characters, so it may begin with the end of the risk before.
+- Three or more short table rows of the same shape inside Risk Factors are taken for a line a
+  page repeats, and left out of the comparison.
+- An answer that cites the list of risk headings links to the start of Risk Factors, not to the
+  risk itself.
+- The comparison is for two annual reports of one company. Comparing two companies is not built.
+- Source previews are chosen by counting shared words, so a passage that answers in other words
+  than the question's is previewed by its first lines.
 - A small local model is weaker than a large hosted one: it can misread a passage, and it
   sometimes says a filing has no answer when it does. The citation is there so the reader can
   check.
@@ -502,7 +643,7 @@ env.example            every setting, explained
 ### Financial tables are flattened to text
 
 Phase 1 does not store a table as a table. Each row becomes one line of text, and the lines are
-then treated like any other paragraphs: packed into passages of about 1,500 characters and
+then treated like any other paragraphs: packed into passages of at most 1,500 characters and
 embedded. A table like this one in a filing:
 
 | | 2024 | 2023 |

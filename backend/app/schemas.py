@@ -77,6 +77,8 @@ class SearchResult(BaseModel):
     section_item: str
     section_title: str
     text: str
+    # The few lines of `text` that share the most words with the question.
+    excerpt: str
     # How close the passage is to the question: 1 means the same meaning, 0 unrelated.
     score: float
 
@@ -99,6 +101,8 @@ class Citation(BaseModel):
     section_item: str
     section_title: str
     text: str
+    # The few lines of `text` closest to the question and to what the answer says.
+    excerpt: str
 
 
 class AskOut(BaseModel):
@@ -108,3 +112,62 @@ class AskOut(BaseModel):
     # Plain text with [n] markers. Every marker has a citation with that number.
     answer: str
     citations: list[Citation]
+
+
+class ComparedFiling(BaseModel):
+    """One of the two annual reports being compared, and its Risk Factors section."""
+
+    filing_id: int
+    period_end: date | None
+    filing_date: date
+    section_id: int
+
+
+class ComparisonSummary(BaseModel):
+    added: int
+    removed: int
+    changed: int
+    minor: int  # changed so little that it is listed apart: see MINOR_SHARE in compare.py
+    unchanged: int
+
+
+class RiskText(BaseModel):
+    """A risk as one report words it. `passage_id` is the passage it starts in, to link to."""
+
+    passage_id: int
+    section_id: int
+    text: str
+
+
+class RiskChange(BaseModel):
+    """A run of words: "same" in both reports, "removed" from the older or "added" in the newer."""
+
+    op: str
+    text: str
+
+
+class ComparedRiskOut(BaseModel):
+    # "added", "removed", "changed", "minor" (a small wording edit) or "unchanged"
+    status: str
+    # The newer report's heading, or the older one's for a removed risk.
+    heading: str
+    # The share of wording the two texts have in common: 1 for unchanged, 0 for added or removed.
+    similarity: float
+    older: RiskText | None  # null for an added risk
+    newer: RiskText | None  # null for a removed risk
+    # From older to newer, word by word; only for "changed" and "minor".
+    changes: list[RiskChange]
+    # How much changed: the words added and removed as a share of the words of
+    # both texts together. 1 for an added or removed risk, 0 for an unchanged one.
+    change_share: float
+    words_added: int
+    words_removed: int
+
+
+class RiskFactorsComparison(BaseModel):
+    company_name: str
+    company_tickers: list[str]
+    older: ComparedFiling
+    newer: ComparedFiling
+    summary: ComparisonSummary
+    risks: list[ComparedRiskOut]

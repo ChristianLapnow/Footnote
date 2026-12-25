@@ -95,3 +95,17 @@ export function askFiling(filingId: number, question: string): Promise<AskRespon
     body: JSON.stringify({ question }),
   })
 }
+
+// ---------- Comparing Risk Factors between two annual reports ----------
+
+import type { RiskComparison } from './types'
+
+/**
+ * The Risk Factors of two annual reports of one company, set against each other.
+ *
+ * The API works it out in code, with no model, so it is quick and costs nothing.
+ * It answers with the earlier report as `older` whichever way round the ids are sent.
+ */
+export function compareRiskFactors(olderId: number, newerId: number): Promise<RiskComparison> {
+  return request<RiskComparison>(`/compare/risk-factors?older=${olderId}&newer=${newerId}`)
+}

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { expect, test } from 'vitest'
@@ -248,6 +248,9 @@ test('a question is answered in writing, with a link to each source', async () =
     '/filings/7?section=13&passage=103',
   )
   expect(within(sources[0]).getByText('Demand for phones may fall.')).toBeInTheDocument()
+  // The preview is the part of the passage the API picked out, not its first lines.
+  expect(within(sources[1]).getByText('…It also sells services.')).toBeInTheDocument()
+  expect(within(sources[1]).queryByText(/The Company designs phones/)).not.toBeInTheDocument()
   expect(within(sources[1]).getByRole('link', { name: 'Item 1. Business' })).toHaveAttribute(
     'href',
     '/filings/7?section=12&passage=101',
@@ -338,7 +341,7 @@ test('choosing a source in the answer opens its section and goes to the passage'
     selector: '.reading__text *',
   })) as HTMLElement
   expect(text).toHaveClass('reading__found')
-  expect(text).toHaveFocus()
+  await waitFor(() => expect(text).toHaveFocus()) // focus moves just after the text is shown
   // The answer stays, so the reader can come back and check the next source.
   expect(screen.getByRole('region', { name: 'Answer' })).toBeInTheDocument()
 })
@@ -406,6 +409,7 @@ test('after “not found”, the reader can list the passages closest to the que
   expect(items).toHaveLength(2)
   expect(within(items[0]).getByRole('link', { name: 'Item 1A. Risk Factors' })).toBeInTheDocument()
   expect(within(items[0]).getByText('Demand for phones may fall.')).toBeInTheDocument()
+  expect(within(items[1]).getByText('…It also sells services.')).toBeInTheDocument()
   expect(within(items[1]).getByRole('link', { name: 'Item 1. Business' })).toBeInTheDocument()
   // The button has done its work and gone; focus moves to what it brought.
   expect(
@@ -457,7 +461,7 @@ test('choosing a found passage opens its section and goes to the passage', async
     selector: '.reading__text *',
   })) as HTMLElement
   expect(text).toHaveClass('reading__found')
-  expect(text).toHaveFocus()
+  await waitFor(() => expect(text).toHaveFocus()) // focus moves just after the text is shown
   // The list stays, so the reader can go on to the next passage.
   expect(screen.getByRole('region', { name: 'Passages found' })).toBeInTheDocument()
 })
@@ -586,6 +590,7 @@ test('a table that runs on into a found passage is marked too', async () => {
 
   const table = (await screen.findByRole('table')).closest('.reading__table-box')
   expect(table).toHaveClass('reading__found')
-  expect(table).toHaveFocus() // the passage starts here, not at the paragraph after it
+  // The passage starts here, not at the paragraph after it. Focus moves just after the text is shown.
+  await waitFor(() => expect(table).toHaveFocus())
   expect(screen.getByText('The Company designs phones.')).not.toHaveClass('reading__found')
 })
