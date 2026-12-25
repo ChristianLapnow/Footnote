@@ -363,6 +363,71 @@ instead of six did not help, and choosing more varied passages made questions ab
 worse. Both were measured with an earlier, looser version of the scoring and their output was
 not kept, so no scores are given for them here.
 
+**A test on companies the list of risk headings has not seen (planned, not yet run).** The
+list was developed on the 42 questions above, so they cannot show whether it helps elsewhere.
+This test asks "What are the main risks to the business?" about the newest annual report of six
+other companies: Microsoft, Chevron, Caterpillar, Verizon, Nike and Disney. The questions are in
+`backend/app/eval_questions_unseen.json`, apart from the 42, whose scores they do not touch.
+What is written here was fixed before any model answered them:
+
+- Two runs on the same commit, one with `--without-risk-headings` and one without it. Nothing
+  else differs.
+- The main measure is the share of expected themes an answer covers, averaged over the six
+  questions, off against on. How many of the six pass is secondary: six is too few for passes
+  to say much.
+- All six are reported, with the result whatever it is. The main measure is the average over
+  all six. Some answers get no list either way: when the app cannot tell a filing's risks
+  apart, or when fewer than half the passages found for the question are from Risk Factors.
+  Their two runs get the same input. The saved runs say for each answer whether there was a
+  list, and the average over only the companies that did get one is reported as well, worked
+  out by hand from the saved per-question figures.
+- Chevron is known in advance to be such a filing: its risk headings run straight on into the
+  text, the app finds 3 where it needs at least 5, and so Chevron gets no list. It stays in the
+  test, because leaving it out would hide a real limit of the feature.
+- "Got the list" means the saved "on" run says `risk_headings_given: true` for that question.
+  The group is fixed by that record, not chosen afterwards.
+- The themes, the prompt and the code do not change once an answer has been seen. If any
+  question fails with a model error, all six are run again with the same setting, both files
+  are kept, and the report says so.
+- How to read the result: each question has seven themes, so one theme more or less moves the
+  six-company average by about 2.4 points. A small change means very little. And if both runs
+  score near the top, the test could not tell them apart, which is not the same as the list
+  making no difference.
+- The filings are not reloaded or reprocessed between the two runs. They are these annual
+  reports, by SEC accession number:
+
+  | Company | Filed | Fiscal year end | Accession number |
+  |---|---|---|---|
+  | Microsoft | 2026-07-29 | 2026-06-30 | 0001193125-26-323660 |
+  | Chevron | 2026-02-24 | 2025-12-31 | 0000093410-26-000078 |
+  | Caterpillar | 2026-02-13 | 2025-12-31 | 0000018230-26-000008 |
+  | Verizon | 2026-02-17 | 2025-12-31 | 0000732712-26-000007 |
+  | Nike | 2026-07-15 | 2026-05-31 | 0000320187-26-000088 |
+  | Disney | 2026-11-17 | 2026-10-03 | 0001744489-26-000066 |
+
+The commands, from the folder with `docker-compose.yml`. The six companies are not among the
+demo companies, so they are loaded first:
+
+```powershell
+docker compose exec api python -m app.seed MSFT CVX CAT VZ NKE DIS
+docker compose exec api python -m app.evaluate --local --questions app/eval_questions_unseen.json --without-risk-headings --json /tmp/unseen-off.json --commit (git rev-parse HEAD)
+docker compose exec api python -m app.evaluate --local --questions app/eval_questions_unseen.json --json /tmp/unseen-on.json --commit (git rev-parse HEAD)
+docker compose exec api python -m app.evaluate --compare /tmp/unseen-off.json /tmp/unseen-on.json
+```
+
+Its limits, known in advance:
+
+- Six questions, about six large, well-known companies that were picked by hand, not at
+  random, one each from software, oil and gas, machinery, telecoms, clothing and media.
+- The expected themes were drafted by an AI model reading each Risk Factors section, then
+  checked against the filing's own risk headings and approved by a person. No analyst wrote
+  them.
+- The themes were chosen from what each filing stresses, and its headings are where it says
+  that. An answer that repeats headings may therefore match the themes more easily than a
+  good answer in its own words would.
+- One sentence can count for two themes. The clearest case is Microsoft: "competition law"
+  counts for regulation, and also for competition, because "compet" finds it.
+
 What this evaluation cannot tell you:
 
 - Whether the list of risk headings helps on other companies. It was developed and measured on
