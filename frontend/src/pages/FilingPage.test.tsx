@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { expect, test } from 'vitest'
@@ -341,7 +341,7 @@ test('choosing a source in the answer opens its section and goes to the passage'
     selector: '.reading__text *',
   })) as HTMLElement
   expect(text).toHaveClass('reading__found')
-  expect(text).toHaveFocus()
+  await waitFor(() => expect(text).toHaveFocus()) // focus moves just after the text is shown
   // The answer stays, so the reader can come back and check the next source.
   expect(screen.getByRole('region', { name: 'Answer' })).toBeInTheDocument()
 })
@@ -461,7 +461,7 @@ test('choosing a found passage opens its section and goes to the passage', async
     selector: '.reading__text *',
   })) as HTMLElement
   expect(text).toHaveClass('reading__found')
-  expect(text).toHaveFocus()
+  await waitFor(() => expect(text).toHaveFocus()) // focus moves just after the text is shown
   // The list stays, so the reader can go on to the next passage.
   expect(screen.getByRole('region', { name: 'Passages found' })).toBeInTheDocument()
 })
@@ -590,6 +590,7 @@ test('a table that runs on into a found passage is marked too', async () => {
 
   const table = (await screen.findByRole('table')).closest('.reading__table-box')
   expect(table).toHaveClass('reading__found')
-  expect(table).toHaveFocus() // the passage starts here, not at the paragraph after it
+  // The passage starts here, not at the paragraph after it. Focus moves just after the text is shown.
+  await waitFor(() => expect(table).toHaveFocus())
   expect(screen.getByText('The Company designs phones.')).not.toHaveClass('reading__found')
 })
