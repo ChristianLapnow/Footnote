@@ -281,9 +281,10 @@ A question passes only if it passes every check that applies to it:
 - **Refusal.** A question no filing can answer is turned down.
 
 The result, with `bge-m3` for embeddings and `qwen3:8b` for answers, both running on a laptop.
-"Before" was run on 24 December 2026 and "after" on 25 December 2026. "Before" is the answering code without the list of risk headings; "after"
-is the code with it. Both used the same 42 questions, the same scoring and the same models, and
-neither had a question fail on a model server error.
+"Before" was run on 24 December 2026 and "after" on 25 December 2026. "Before" is the answering
+code without the list of risk headings; "after" is the code with it. Both used the same 42
+questions, the same scoring and the same models, and neither had a question fail on a model
+server error.
 
 | Kind of question | Before (`4ebe6fc`) | After (`1af2db8`) |
 | --- | --- | --- |
@@ -316,8 +317,9 @@ What changed, and how much it shows:
   United (2 of 7 themes before, 5 of 7 after, now naming fuel prices, labour and aircraft
   suppliers) and on AbbVie (3 of 7 before, 5 of 7 after). No question went from right to wrong.
 - **Two questions out of 42 is too few to prove a general improvement.** What the numbers do
-  support is narrower: the change helps the kind of question it was built for and did not
-  change the result of the other 40 (two of them now cite one more Risk Factors passage).
+  support is narrower: the change helped on both questions of the kind it was built for in
+  this set, and did not change the result of the other 40 (two of them now cite one more Risk
+  Factors passage).
 - **Broad questions are still weak: 4 of 7 pass, and an answer covers 43% of the expected
   themes on average.** The three that fail are about other sections, which the list of risk
   headings does not touch.
@@ -341,6 +343,9 @@ not kept, so no scores are given for them here.
 
 What this evaluation cannot tell you:
 
+- Whether the list of risk headings helps on other companies. It was developed and measured on
+  these same 42 questions. Only two of them ask for the main risks, United's and AbbVie's, and
+  those are the two that flipped. It has not been tried on a company outside the set.
 - It matches wordings. An answer can say the right thing in words that are not listed and fail,
   or use a listed word without really covering the theme. Nobody has marked the answers by hand.
 - The expected facts are the figures of the reports for fiscal year 2025. The script picks each
