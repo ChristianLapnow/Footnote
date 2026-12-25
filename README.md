@@ -279,7 +279,8 @@ docker compose exec api python -m app.evaluate --local --json /tmp/run.json --co
 - The file is written again after every question, so a run that is cut short keeps what it
   had. Such a file is marked as unfinished, and `--compare old.json new.json` refuses it.
 - The file records what produced the run: the commit, whether files differed from it
-  (`--uncommitted-changes yes` or `no`), the two models, and a hash of the questions file.
+  (`--uncommitted-changes yes` or `no`), the two models, the address of the API it searched
+  through, and a hash of the questions file.
   There is no git inside the container, so the commit has to be passed in as above. Left out,
   it is recorded as unknown; the script never guesses it.
 - A question the model server or the API fails on is an error, not a wrong answer. It is

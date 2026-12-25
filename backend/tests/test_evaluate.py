@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import subprocess
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
@@ -27,6 +28,7 @@ from app.evaluate import (
     check_mentions,
     compare_runs,
     evaluate,
+    git_state,
     grounding_check,
     hits_within,
     load_questions,
@@ -1535,6 +1537,7 @@ def test_a_saved_run_records_the_commit_the_models_and_the_questions_it_used(
     assert json.loads(saved_to.read_text(encoding="utf-8"))["run"] == {
         "commit": "1af2db8",
         "uncommitted_changes": False,
+        "api_url": "http://localhost:8000",  # where the filings were looked up and searched
         "embedding_model": "bge-m3",
         "answer_model": "qwen3:8b",
         "questions_sha256": hashlib.sha256(QUESTIONS_FILE.read_bytes()).hexdigest(),
@@ -1576,6 +1579,76 @@ def test_a_commit_nobody_knows_is_recorded_as_unknown_never_guessed(
     run = json.loads(saved_to.read_text(encoding="utf-8"))["run"]
     assert (run["commit"], run["uncommitted_changes"]) == (None, None)
     assert "commit not recorded" in capsys.readouterr().out
+
+
+def git_that_answers(*answers: str | Exception) -> Any:
+    """A stand-in for subprocess.run that gives these answers, one for each command."""
+    left = list(answers)
+
+    def run(command: list[str], **options: Any) -> Any:
+        answer = left.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return SimpleNamespace(stdout=answer)
+
+    return run
+
+
+A_COMMIT = "769291c59fd3efdcf7465152fbb2d53e9c5b9873"
+
+
+@pytest.mark.parametrize(
+    ("answers", "expected"),
+    [
+        ((A_COMMIT + "\n", "evaluate.py\n", ""), (A_COMMIT, False)),
+        ((A_COMMIT + "\n", "evaluate.py\n", " M app/asking.py\n"), (A_COMMIT, True)),
+        ((FileNotFoundError("git"),), (None, None)),  # git is not installed
+        ((subprocess.CalledProcessError(128, "git"),), (None, None)),  # not in a repository
+        (("HEAD\n", "evaluate.py\n", ""), (None, None)),  # not a commit's name
+        # A repository further up that does not hold this code says nothing about it.
+        ((A_COMMIT + "\n", subprocess.CalledProcessError(1, "git")), (None, None)),
+    ],
+)
+def test_git_names_the_commit_only_when_it_really_can(
+    monkeypatch: pytest.MonkeyPatch,
+    answers: tuple[str | Exception, ...],
+    expected: tuple[str | None, bool | None],
+) -> None:
+    monkeypatch.setattr(subprocess, "run", git_that_answers(*answers))
+
+    assert git_state() == expected
+
+
+def test_a_finished_run_that_cannot_replace_the_file_says_where_it_is(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = api_with_every_company_ready()
+    saved_to = tmp_path / "run.json"
+
+    def locked(source: Any, target: Any) -> None:
+        raise PermissionError("the file is open in another program")
+
+    monkeypatch.setattr("app.evaluate.os.replace", locked)
+
+    exit_code = main(["--json", str(saved_to)], transport=httpx2.MockTransport(api.handle))
+
+    assert exit_code == 1
+    printed = capsys.readouterr().out
+    assert "could not be saved" in printed
+    assert f"The whole run is in {saved_to}.partial" in printed
+    kept = json.loads((tmp_path / "run.json.partial").read_text(encoding="utf-8"))
+    assert kept["complete"] is True
+
+
+def test_a_path_that_names_no_file_is_reported_instead_of_crashing(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    api = api_with_every_company_ready()
+
+    exit_code = main(["--json", ""], transport=httpx2.MockTransport(api.handle))
+
+    assert exit_code == 1
+    assert "could not be saved" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

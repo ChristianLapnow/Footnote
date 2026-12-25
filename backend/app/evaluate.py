@@ -648,11 +648,28 @@ def save_run(path: Path, run: dict[str, Any]) -> None:
     os.replace(beside, path)
 
 
-def run_details(commit: str | None, uncommitted: bool | None, asker: object) -> dict[str, Any]:
-    """What produced a run. Anything that is not known is None, never a guess."""
+def _beside(path: Path) -> Path | None:
+    """Where save_run writes before it moves the file into place. None for a path with no name."""
+    try:
+        return path.with_name(f"{path.name}.partial")
+    except ValueError:
+        return None
+
+
+def run_details(
+    commit: str | None, uncommitted: bool | None, api_url: str, asker: object
+) -> dict[str, Any]:
+    """What produced a run. Anything that is not known is None, never a guess.
+
+    The commit is that of the code in this folder. Filings are looked up and
+    searched through the API at `api_url`, which runs that same code only if
+    it is the one started from this folder; the address is kept so a reader
+    can tell.
+    """
     return {
         "commit": commit,
         "uncommitted_changes": uncommitted,
+        "api_url": api_url,
         # Only an asker in this process knows its models. The site does not say which it runs.
         "embedding_model": getattr(asker, "embedding_model", None),
         "answer_model": getattr(asker, "answer_model", None),
@@ -664,10 +681,17 @@ def git_state() -> tuple[str | None, bool | None]:
     """The commit of the code that is running, and whether any file differs from it.
 
     (None, None) where git cannot say: it is not installed, or the code is not
-    in a repository, as inside the container.
+    in a repository, as inside the container. A repository further up that does
+    not hold this file says nothing about this code, so it is not believed. A
+    file git does not know counts as a difference, a saved run among them.
     """
+    commands = (
+        ["git", "rev-parse", "HEAD"],
+        ["git", "ls-files", "--error-unmatch", "--", Path(__file__).name],
+        ["git", "status", "--porcelain"],
+    )
     answers = []
-    for command in (["git", "rev-parse", "HEAD"], ["git", "status", "--porcelain"]):
+    for command in commands:
         try:
             done = subprocess.run(
                 command,
@@ -680,7 +704,7 @@ def git_state() -> tuple[str | None, bool | None]:
         except (OSError, subprocess.SubprocessError):
             return None, None
         answers.append(done.stdout.strip())
-    commit, changed = answers
+    commit, _, changed = answers
     return (commit, bool(changed)) if COMMIT.fullmatch(commit) else (None, None)
 
 
@@ -1189,10 +1213,10 @@ def main(
 
     if options.commit:
         uncommitted = {"yes": True, "no": False}.get(options.uncommitted_changes)
-        details = run_details(options.commit, uncommitted, asker)
+        details = run_details(options.commit, uncommitted, options.api_url, asker)
     else:
-        details = run_details(*read_git(), asker)
-    not_saved: list[OSError] = []  # why the last attempt to save failed, if it did
+        details = run_details(*read_git(), options.api_url, asker)
+    not_saved: list[Exception] = []  # why the last attempt to save failed, if it did
 
     def save(results: Sequence[Result], complete: bool = False) -> None:
         if not options.json:
@@ -1201,7 +1225,7 @@ def main(
         try:
             save_run(options.json, run)
             not_saved.clear()
-        except OSError as error:
+        except (OSError, ValueError) as error:  # ValueError: the path names no file
             # The run goes on: its report is still printed, and only the file is lost.
             not_saved[:] = [error]
 
@@ -1215,6 +1239,10 @@ def main(
         save(results, complete=True)
         if not_saved:
             print(f"The results could not be saved to {options.json}: {not_saved[0]}")
+            beside = _beside(options.json)
+            if beside is not None and beside.exists():
+                # Written, but not moved into place: the file was locked, say.
+                print(f"The whole run is in {beside}")
             return 1
         print(f"Saved to {options.json}")
     if anything_evaluated(results):
