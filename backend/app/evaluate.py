@@ -41,6 +41,9 @@ it asks is recorded there and counts towards the day's limit.)
     python -m app.evaluate --local --json run.json --commit 1af2db8 --uncommitted-changes no
                                               ... and say which code produced it
     python -m app.evaluate --compare old.json new.json  what changed between two runs
+    python -m app.evaluate --questions other.json       read the questions from another file
+    python -m app.evaluate --local --without-risk-headings
+                                              answer without the list of risk headings
     python -m app.evaluate --api-url http://...   an API somewhere else
 
 A question that got no answer because the model server or the API failed is
@@ -55,6 +58,12 @@ refuses it. The file also records what produced the run: the commit, whether
 files differed from it, the models, and a hash of the questions. The commit is
 read from git where git can be asked. Inside the container it cannot, so pass
 --commit there; a commit nobody supplied is recorded as unknown, never guessed.
+
+--without-risk-headings measures what the list of risk headings adds: the
+answering code is left as it is, and the list it asks for is withheld. The
+file records the setting, and for every answer whether there was a list to
+give. There is none, either way, when the risks of a filing cannot be told
+apart, or when fewer than half the passages found are from Risk Factors.
 """
 
 import argparse
@@ -146,6 +155,9 @@ class Answer:
     answered: bool
     text: str
     citations: tuple[Passage, ...]
+    # Whether the filing had a list of risk headings to go with this question's
+    # passages. Only an asker in this process knows; otherwise None.
+    headings_available: bool | None = None
 
 
 # Has one question about one filing answered. Raises Failed with the reason when it
@@ -644,6 +656,14 @@ def run_as_json(
     `complete` is False while questions are still to come. `details` is what
     produced the run (see run_details).
     """
+    setting = (details or {}).get("risk_headings")
+    questions = [_result_as_json(result) for result in results]
+    for entry in questions:
+        available = entry["risk_headings_available"]
+        # Given means: the filing had a list, and the run did not withhold it.
+        entry["risk_headings_given"] = (
+            None if available is None or setting is None else available and setting == "on"
+        )
     return {
         "complete": complete,
         "run": details,
@@ -651,7 +671,7 @@ def run_as_json(
         "asked": ask,
         "answered_in_process": local,
         "summary": summary_numbers(results, limit, ask),
-        "questions": [_result_as_json(result) for result in results],
+        "questions": questions,
     }
 
 
@@ -688,7 +708,11 @@ def _is_unfinished_run(path: Path) -> bool:
 
 
 def run_details(
-    commit: str | None, uncommitted: bool | None, api_url: str, asker: object
+    commit: str | None,
+    uncommitted: bool | None,
+    api_url: str,
+    asker: object,
+    questions_file: Path = QUESTIONS_FILE,
 ) -> dict[str, Any]:
     """What produced a run. Anything that is not known is None, never a guess.
 
@@ -704,8 +728,18 @@ def run_details(
         # Only an asker in this process knows its models. The site does not say which it runs.
         "embedding_model": getattr(asker, "embedding_model", None),
         "answer_model": getattr(asker, "answer_model", None),
-        "questions_sha256": hashlib.sha256(QUESTIONS_FILE.read_bytes()).hexdigest(),
+        "questions_file": str(questions_file),
+        "questions_sha256": hashlib.sha256(questions_file.read_bytes()).hexdigest(),
+        # Whether answers were given the list of risk headings: "on", "off", or
+        # None where this script cannot know, as for answers from the site.
+        "risk_headings": _on_or_off(getattr(asker, "risk_headings", None)),
     }
+
+
+def _on_or_off(setting: object) -> str | None:
+    if setting is None:
+        return None
+    return "on" if setting else "off"
 
 
 def git_state() -> tuple[str | None, bool | None]:
@@ -748,7 +782,10 @@ def _details_in_words(details: dict[str, Any]) -> str:
         code = f"commit {details['commit']}, {state}"
     if details["answer_model"] is None:
         return f"Run: {code}"
-    return f"Run: {code}; models {details['embedding_model']} and {details['answer_model']}"
+    said = f"Run: {code}; models {details['embedding_model']} and {details['answer_model']}"
+    if details["risk_headings"] is not None:
+        said += f"; list of risk headings: {details['risk_headings']}"
+    return said
 
 
 def _result_as_json(result: Result) -> dict[str, Any]:
@@ -773,6 +810,7 @@ def _result_as_json(result: Result) -> dict[str, Any]:
         "facts": _check_as_json(result.facts),
         "grounding": _check_as_json(result.grounding),
         "points": _check_as_json(result.points),
+        "risk_headings_available": None if answer is None else answer.headings_available,
         "passed": result.passed,
         "failures": result.failures,
     }
@@ -797,6 +835,12 @@ def compare_runs(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
     if all(hashes) and hashes[0] != hashes[1]:
         lines.append(
             "The two runs did not use the same questions file, so their numbers may not compare."
+        )
+    headings = [(run.get("run") or {}).get("risk_headings") for run in (old, new)]
+    if all(headings) and headings[0] != headings[1]:
+        lines.append(
+            f"The list of risk headings was {headings[0]} in the first run "
+            f"and {headings[1]} in the second."
         )
     lines.append("Summary numbers that changed:")
     before, after = _flatten(old["summary"]), _flatten(new["summary"])
@@ -990,6 +1034,7 @@ def asker_in_process(
     embedder: "Embedder",
     answerer: "Answerer",
     answer_question: Callable[["Session", "Embedder", "Answerer", int, str], "AskOut"],
+    headings: "RiskHeadingsSwitch | None" = None,
 ) -> Asker:
     """Has questions answered by the app's own code, without going through the site.
 
@@ -1001,6 +1046,8 @@ def asker_in_process(
     from fastapi import HTTPException
 
     def ask(filing_id: int, question: str) -> Answer:
+        if headings is not None:
+            headings.available = None  # nothing is known about this question yet
         with sessions() as db:
             try:
                 out = answer_question(db, embedder, answerer, filing_id, question)
@@ -1009,9 +1056,51 @@ def asker_in_process(
         citations = tuple(
             Passage(cited.passage_id, cited.section_item, cited.text) for cited in out.citations
         )
-        return Answer(out.answered, out.answer, citations)
+        available = None if headings is None else headings.available
+        if headings is not None and available is None:
+            # The run would be recorded as made with or without the list, and nothing
+            # would show that the setting had no effect.
+            raise Failed(
+                "The answering code did not ask for its list of risk headings, so this "
+                "script cannot tell whether the answer was given one."
+            )
+        return Answer(out.answered, out.answer, citations, available)
 
-    return InProcessAsker(ask, embedder.model, answerer.model)
+    return InProcessAsker(
+        ask, embedder.model, answerer.model, None if headings is None else headings.on
+    )
+
+
+class RiskHeadingsSwitch:
+    """Stands where the answering code looks up its list of risk headings.
+
+    It asks the real function, notes whether the filing had a list for this
+    question, and hands the list on only if the switch is on. That is how a run
+    can be made without the list while the answering code stays as it is.
+    """
+
+    def __init__(self, find_list: Callable[[Any, Any], Any], on: bool) -> None:
+        self.find_list = find_list
+        self.on = on
+        self.available: bool | None = None  # for the question asked last
+
+    def __call__(self, db: Any, found: Any) -> Any:
+        the_list = self.find_list(db, found)
+        self.available = the_list is not None
+        return the_list if self.on else None
+
+
+def install_risk_headings_switch(asking: Any, on: bool) -> RiskHeadingsSwitch:
+    """Put a switch where the answering code (the module `asking`) looks up its list.
+
+    answer_question looks risk_outline up each time it is called, so what is
+    put in its place is what it finds. Installing again replaces the switch;
+    it never puts one switch inside another.
+    """
+    real = getattr(asking.risk_outline, "find_list", asking.risk_outline)
+    switch = RiskHeadingsSwitch(real, on)
+    asking.risk_outline = switch
+    return switch
 
 
 @dataclass(frozen=True)
@@ -1021,17 +1110,22 @@ class InProcessAsker:
     ask: Asker
     embedding_model: str
     answer_model: str
+    risk_headings: bool | None = None  # whether answers get the list of risk headings
 
     def __call__(self, filing_id: int, question: str) -> Answer:
         return self.ask(filing_id, question)
 
 
-def local_asker() -> Asker:
-    """The in-process asker built from the app's own settings. Raises Failed if it cannot be."""
+def local_asker(risk_headings: bool = True) -> Asker:
+    """The in-process asker built from the app's own settings. Raises Failed if it cannot be.
+
+    With `risk_headings` False, answers are made without the list of risk headings.
+    """
     # Imported here, not at the top: without --local this script needs no database
     # and no model, only an API to talk to.
     from fastapi import HTTPException
 
+    from app import asking
     from app.ai import EmbeddingNotConfigured
     from app.asking import answer_question
     from app.db import SessionLocal
@@ -1043,7 +1137,8 @@ def local_asker() -> Asker:
         raise Failed(str(error.detail)) from error
     except EmbeddingNotConfigured as error:
         raise Failed(str(error)) from error
-    return asker_in_process(SessionLocal, embedder, answerer, answer_question)
+    switch = install_risk_headings_switch(asking, on=risk_headings)
+    return asker_in_process(SessionLocal, embedder, answerer, answer_question, switch)
 
 
 def _passage(found: dict[str, Any]) -> Passage:
@@ -1164,7 +1259,7 @@ def _saved_run(path: str) -> dict[str, Any]:
 def main(
     arguments: Sequence[str] | None = None,
     transport: httpx2.BaseTransport | None = None,  # tests pass a fake API here
-    build_local_asker: Callable[[], Asker] = local_asker,  # and a fake answerer here
+    build_local_asker: Callable[..., Asker] = local_asker,  # and a fake answerer here
     read_git: Callable[[], tuple[str | None, bool | None]] = git_state,
 ) -> int:
     parser = argparse.ArgumentParser(
@@ -1202,6 +1297,18 @@ def main(
         help=f"evaluate only questions of these kinds: {', '.join(KINDS)}",
     )
     parser.add_argument(
+        "--questions",
+        type=Path,
+        default=QUESTIONS_FILE,
+        metavar="PATH",
+        help="read the questions from this file instead of the usual one",
+    )
+    parser.add_argument(
+        "--without-risk-headings",
+        action="store_true",
+        help="with --local: answer without the list of risk headings, to measure what it adds",
+    )
+    parser.add_argument(
         "--json",
         type=Path,
         metavar="PATH",
@@ -1230,29 +1337,39 @@ def main(
     options = parser.parse_args(arguments)
     if options.uncommitted_changes and not options.commit:
         parser.error("--uncommitted-changes says something about --commit, which is missing")
+    if options.without_risk_headings and not options.local:
+        parser.error("--without-risk-headings only works with --local: the site always uses them")
 
     if options.compare:
         for line in compare_runs(*options.compare):
             print(line)
         return 0
 
-    questions = load_questions()
+    try:
+        questions = load_questions(options.questions)
+    except (OSError, ValueError, KeyError, TypeError) as problem:
+        parser.error(f"the questions could not be read from {options.questions}: {problem!r}")
     if options.only:
         questions = [question for question in questions if question.kind in options.only]
     ask = options.ask or options.local
     asker = None
     if options.local:
         try:
-            asker = build_local_asker()
+            if options.without_risk_headings:
+                asker = build_local_asker(risk_headings=False)
+            else:
+                asker = build_local_asker()
         except Failed as problem:
             print(f"Questions cannot be answered in this process: {problem}")
             return 1
 
     if options.commit:
         uncommitted = {"yes": True, "no": False}.get(options.uncommitted_changes)
-        details = run_details(options.commit, uncommitted, options.api_url, asker)
+        details = run_details(
+            options.commit, uncommitted, options.api_url, asker, options.questions
+        )
     else:
-        details = run_details(*read_git(), options.api_url, asker)
+        details = run_details(*read_git(), options.api_url, asker, options.questions)
     not_saved: list[Exception] = []  # why the last attempt to save failed, if it did
 
     def save(results: Sequence[Result], complete: bool = False) -> None:
@@ -1272,6 +1389,14 @@ def main(
             api, questions, limit=options.limit, ask=ask, asker=asker, after_each=save
         )
     print(f"\n{_details_in_words(details)}")
+    known = [
+        result.answer.headings_available
+        for result in results
+        if result.answer is not None and result.answer.headings_available is not None
+    ]
+    if known:
+        had = f"{sum(known)} of {len(known)}"
+        print(f"Answers for which a list of risk headings was available: {had}")
     if options.json:
         save(results, complete=True)
         if not_saved:

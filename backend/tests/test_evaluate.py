@@ -608,6 +608,8 @@ def test_a_saved_run_has_the_summary_and_every_question_s_checks() -> None:
         "facts": {"met": ["stores"], "missing": [], "share": 1.0},
         "grounding": {"met": [], "missing": ["stores"], "share": 0.0},
         "points": None,
+        "risk_headings_available": None,  # not known: nothing said whether there was a list
+        "risk_headings_given": None,
         "passed": False,
         "failures": ["right but not supported by its citation: stores"],
     }
@@ -1542,7 +1544,9 @@ def test_a_saved_run_records_the_commit_the_models_and_the_questions_it_used(
         "api_url": "http://localhost:8000",  # where the filings were looked up and searched
         "embedding_model": "bge-m3",
         "answer_model": "qwen3:8b",
+        "questions_file": str(QUESTIONS_FILE),
         "questions_sha256": hashlib.sha256(QUESTIONS_FILE.read_bytes()).hexdigest(),
+        "risk_headings": None,  # this asker did not say
     }
     printed = capsys.readouterr().out
     assert "commit 1af2db8, no uncommitted changes" in printed
@@ -1803,3 +1807,339 @@ def test_comparing_warns_when_the_two_runs_used_different_questions() -> None:
     assert compare_runs(run_with("aaa"), run_with("bbb"))[0] == warning
     assert warning not in compare_runs(run_with("aaa"), run_with("aaa"))
     assert warning not in compare_runs(run_with(None), run_with("bbb"))  # an older run says nothing
+
+
+# --- Another questions file, and the list of risk headings switched off ----------
+
+
+def a_questions_file(folder: Path) -> Path:
+    path = folder / "other_questions.json"
+    entry = {
+        "ticker": "ZZZ",
+        "form_type": "10-K",
+        "kind": "broad",
+        "question": "What are the main risks to the business?",
+        "expected_items": ["Item 1A"],
+        "answerable": True,
+        "why": "A test.",
+        "expected_points": [{"name": "fuel", "any_of": ["fuel"]}],
+        "source_quote": "",
+    }
+    path.write_text(json.dumps([entry]), encoding="utf-8")
+    return path
+
+
+def api_with_zzz_ready() -> FakeApi:
+    api = FakeApi()
+    api.add_filing("ZZZ", 1)
+    api.found[1] = ["Item 1A"]
+    return api
+
+
+def test_the_questions_can_come_from_another_file_which_the_run_records(tmp_path: Path) -> None:
+    questions = a_questions_file(tmp_path)
+    saved_to = tmp_path / "run.json"
+    api = api_with_zzz_ready()
+
+    exit_code = main(
+        ["--questions", str(questions), "--json", str(saved_to)],
+        transport=httpx2.MockTransport(api.handle),
+    )
+
+    run = json.loads(saved_to.read_text(encoding="utf-8"))
+    assert exit_code == 0
+    assert [entry["ticker"] for entry in run["questions"]] == ["ZZZ"]
+    assert run["run"]["questions_file"] == str(questions)
+    assert run["run"]["questions_sha256"] == hashlib.sha256(questions.read_bytes()).hexdigest()
+
+
+def test_a_run_of_the_usual_questions_records_their_file() -> None:
+    from app.evaluate import run_details
+
+    assert run_details(None, None, "http://api.test", None)["questions_file"] == str(QUESTIONS_FILE)
+
+
+def test_the_switch_for_risk_headings_withholds_the_list_and_says_whether_there_was_one() -> None:
+    from app.evaluate import RiskHeadingsSwitch
+
+    def a_list(db: Any, found: Any) -> str:
+        return "the list"
+
+    def no_list(db: Any, found: Any) -> None:
+        return None
+
+    on = RiskHeadingsSwitch(a_list, on=True)
+    assert (on(None, []), on.available) == ("the list", True)
+    off = RiskHeadingsSwitch(a_list, on=False)
+    assert (off(None, []), off.available) == (None, True)
+    nothing = RiskHeadingsSwitch(no_list, on=True)
+    assert (nothing(None, []), nothing.available) == (None, False)
+
+
+def test_an_answer_made_in_this_process_says_whether_the_filing_had_a_list_of_headings() -> None:
+    from app.evaluate import RiskHeadingsSwitch
+
+    switch = RiskHeadingsSwitch(lambda db, found: "the list", on=False)
+
+    def answer_question(db: Any, embedder: Any, answerer: Any, filing_id: int, text: str) -> Any:
+        switch(db, [])  # as the answering code does when it looks for the list
+        return SimpleNamespace(answered=True, answer="Fuel [1].", citations=[])
+
+    ask = asker_in_process(
+        lambda: nullcontext("a session"),  # type: ignore[arg-type]
+        AN_EMBEDDER,
+        AN_ANSWERER,
+        answer_question,
+        switch,
+    )
+
+    assert ask(1, "What could go wrong?").headings_available is True
+    assert ask.risk_headings is False  # type: ignore[attr-defined]
+
+
+def a_local_asker_that_knows_about_headings(risk_headings: bool = True) -> Any:
+    from app.evaluate import InProcessAsker
+
+    def ask(filing_id: int, text: str) -> Answer:
+        return Answer(True, "Fuel prices [1].", (cited("fuel", "Item 1A"),), True)
+
+    return InProcessAsker(ask, "an-embedder", "an-answerer", risk_headings)
+
+
+def test_a_run_without_risk_headings_says_so_in_print_and_in_the_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    questions = a_questions_file(tmp_path)
+    saved_to = tmp_path / "run.json"
+    api = api_with_zzz_ready()
+
+    main(
+        ["--local", "--without-risk-headings", "--questions", str(questions)]
+        + ["--json", str(saved_to)],
+        transport=httpx2.MockTransport(api.handle),
+        build_local_asker=a_local_asker_that_knows_about_headings,
+    )
+
+    run = json.loads(saved_to.read_text(encoding="utf-8"))
+    assert run["run"]["risk_headings"] == "off"
+    entry = run["questions"][0]
+    assert (entry["risk_headings_available"], entry["risk_headings_given"]) == (True, False)
+    printed = capsys.readouterr().out
+    assert "list of risk headings: off" in printed
+    assert "Answers for which a list of risk headings was available: 1 of 1" in printed
+
+
+def test_a_run_with_risk_headings_records_that_they_were_given(tmp_path: Path) -> None:
+    questions = a_questions_file(tmp_path)
+    saved_to = tmp_path / "run.json"
+    api = api_with_zzz_ready()
+
+    main(
+        ["--local", "--questions", str(questions), "--json", str(saved_to)],
+        transport=httpx2.MockTransport(api.handle),
+        build_local_asker=a_local_asker_that_knows_about_headings,
+    )
+
+    run = json.loads(saved_to.read_text(encoding="utf-8"))
+    assert run["run"]["risk_headings"] == "on"
+    entry = run["questions"][0]
+    assert (entry["risk_headings_available"], entry["risk_headings_given"]) == (True, True)
+
+
+def test_a_run_through_the_site_does_not_know_about_the_headings(tmp_path: Path) -> None:
+    questions = a_questions_file(tmp_path)
+    saved_to = tmp_path / "run.json"
+    api = api_with_zzz_ready()
+    api.answers[1] = (True, ["Item 1A"])
+
+    main(
+        ["--ask", "--questions", str(questions), "--json", str(saved_to)],
+        transport=httpx2.MockTransport(api.handle),
+    )
+
+    run = json.loads(saved_to.read_text(encoding="utf-8"))
+    assert run["run"]["risk_headings"] is None
+    entry = run["questions"][0]
+    assert (entry["risk_headings_available"], entry["risk_headings_given"]) == (None, None)
+
+
+def test_risk_headings_can_only_be_switched_off_for_answers_made_in_this_process() -> None:
+    with pytest.raises(SystemExit):
+        main(["--ask", "--without-risk-headings"])
+
+
+def test_comparing_says_when_one_run_had_risk_headings_and_the_other_did_not() -> None:
+    def run_with(setting: str | None) -> dict[str, Any]:
+        return run_as_json(
+            answers_of_every_kind(),
+            limit=5,
+            ask=True,
+            local=True,
+            details={"risk_headings": setting},
+        )
+
+    said = "The list of risk headings was off in the first run and on in the second."
+    assert said in compare_runs(run_with("off"), run_with("on"))
+    assert not any("risk headings" in line for line in compare_runs(run_with("on"), run_with("on")))
+    assert not any("risk headings" in line for line in compare_runs(run_with(None), run_with("on")))
+
+
+def test_the_questions_about_unseen_companies_are_well_formed() -> None:
+    path = QUESTIONS_FILE.with_name("eval_questions_unseen.json")
+    entries: list[dict[str, Any]] = json.loads(path.read_text(encoding="utf-8"))
+    load_questions(path)  # they load as questions
+
+    assert len(entries) == 6
+    assert len({entry["ticker"] for entry in entries}) == 6
+    for entry in entries:
+        assert entry["ticker"] not in ALLOWED_TICKERS, "a company the 42 questions use"
+        assert entry["question"] == "What are the main risks to the business?"
+        assert (entry["kind"], entry["answerable"]) == ("broad", True)
+        assert entry["expected_items"] == ["Item 1A"]
+        assert 4 <= len(entry["expected_points"]) <= 7
+        wordings = [w for point in entry["expected_points"] for w in point["any_of"]]
+        assert len(wordings) == len(set(wordings)), "a wording counts for one theme only"
+        assert all(wording == wording.lower() and wording.strip() for wording in wordings)
+
+
+@pytest.mark.parametrize(
+    ("ticker", "theme", "sentence", "counts"),
+    [
+        # Ordinary sentences must count, not only the filing's own phrases: the list of
+        # risk headings hands the model those phrases, and would be favoured otherwise.
+        ("MSFT", "intense competition", "Strong competition could reduce revenue.", True),
+        ("MSFT", "laws and regulation", "Changes in regulation could raise costs.", True),
+        ("VZ", "regulation and licences", "Changes in regulation could raise costs.", True),
+        ("NKE", "intense competition", "The footwear industry is highly competitive.", True),
+        ("NKE", "reliance on contract", "Supply chain problems could delay products.", True),
+        ("CVX", "the Hess acquisition", "Chevron is an integrated energy company.", False),
+    ],
+)
+def test_the_unseen_themes_count_ordinary_sentences_and_not_unrelated_ones(
+    ticker: str, theme: str, sentence: str, counts: bool
+) -> None:
+    from app.evaluate import mentions_fact
+
+    questions = load_questions(QUESTIONS_FILE.with_name("eval_questions_unseen.json"))
+    about = next(question for question in questions if question.ticker == ticker)
+    point = next(point for point in about.expected_points if point.name.startswith(theme))
+
+    assert mentions_fact(sentence, point) is counts
+
+
+# --- Found in review of the switch -----------------------------------------------
+
+
+def found_passage(text: str, title: str = "Risk Factors") -> Any:
+    from app.retrieval import FoundPassage
+
+    return FoundPassage(1, 1, "Item 1A", title, text, 0.5)
+
+
+class AnswererThatKeepsItsSources:
+    model = "an-answerer"
+
+    def __init__(self) -> None:
+        self.given: list[str] = []
+
+    def answer(self, question: str, sources: list[Any]) -> Any:
+        from app.answering import Draft
+
+        self.given = [source.text for source in sources]
+        return Draft(answered=False, text="")
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_the_real_answering_code_gets_the_list_only_while_the_switch_is_on(
+    monkeypatch: pytest.MonkeyPatch, on: bool
+) -> None:
+    from app import asking
+    from app.evaluate import install_risk_headings_switch
+
+    monkeypatch.setattr(asking, "find_passages", lambda *_: [found_passage("a passage")])
+    monkeypatch.setattr(asking, "risk_outline", lambda db, found: found_passage("THE LIST"))
+    switch = install_risk_headings_switch(asking, on=on)
+    answerer = AnswererThatKeepsItsSources()
+    db: Any = SimpleNamespace(rollback=lambda: None)
+
+    asking.answer_question(db, AN_EMBEDDER, answerer, 1, "What are the main risks?")
+
+    assert ("THE LIST" in answerer.given) is on
+    assert switch.available is True
+
+
+def test_installing_the_switch_twice_does_not_put_one_switch_inside_another() -> None:
+    from app.evaluate import install_risk_headings_switch
+
+    def the_real_one(db: Any, found: Any) -> str:
+        return "the list"
+
+    module = SimpleNamespace(risk_outline=the_real_one)
+    install_risk_headings_switch(module, on=False)
+    second = install_risk_headings_switch(module, on=True)
+
+    assert second.find_list is the_real_one
+    assert module.risk_outline(None, []) == "the list"  # on again, and really given
+
+
+def test_an_answer_that_never_asked_for_the_list_is_an_error_not_a_quiet_wrong_record() -> None:
+    from app.evaluate import RiskHeadingsSwitch
+
+    switch = RiskHeadingsSwitch(lambda db, found: "the list", on=False)
+
+    def answers_without_looking(*_: Any) -> Any:  # as if the answering code had changed
+        return SimpleNamespace(answered=True, answer="Fuel [1].", citations=[])
+
+    ask = asker_in_process(
+        lambda: nullcontext("a session"),  # type: ignore[arg-type]
+        AN_EMBEDDER,
+        AN_ANSWERER,
+        answers_without_looking,
+        switch,
+    )
+
+    with pytest.raises(Failed, match="list of risk headings"):
+        ask(1, "What could go wrong?")
+
+
+def test_what_was_known_about_one_question_is_not_carried_over_to_the_next() -> None:
+    from fastapi import HTTPException
+
+    from app.evaluate import RiskHeadingsSwitch
+
+    switch = RiskHeadingsSwitch(lambda db, found: "the list", on=True)
+    calls = 0
+
+    def answer_question(db: Any, embedder: Any, answerer: Any, filing_id: int, text: str) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise HTTPException(409, "This filing has not been processed.")  # before the list
+        switch(db, [])
+        return SimpleNamespace(answered=True, answer="Fuel [1].", citations=[])
+
+    ask = asker_in_process(
+        lambda: nullcontext("a session"),  # type: ignore[arg-type]
+        AN_EMBEDDER,
+        AN_ANSWERER,
+        answer_question,
+        switch,
+    )
+
+    assert ask(1, "What could go wrong?").headings_available is True
+    with pytest.raises(Failed):
+        ask(2, "What could go wrong?")
+    assert switch.available is None
+
+
+def test_a_questions_file_that_cannot_be_read_is_refused_in_plain_words(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = tmp_path / "nowhere.json"
+    broken = tmp_path / "broken.json"
+    broken.write_text("[{", encoding="utf-8")
+
+    for path in (missing, broken):
+        with pytest.raises(SystemExit):
+            main(["--questions", str(path)])
+        assert "questions could not be read" in capsys.readouterr().err
