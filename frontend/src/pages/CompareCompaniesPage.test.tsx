@@ -1,13 +1,27 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useNavigate } from 'react-router'
 import { expect, test } from 'vitest'
+import { AppRoutes } from '../App'
 import { COMPANIES_COMPARISON, NIKE, UNITED } from '../test/data'
-import { jsonResponse, mockApi, renderApp, requestsMade } from '../test/helpers'
+import { jsonResponse, mockApi, renderApp, renderAt, requestsMade } from '../test/helpers'
 
 const PAGE = '/company/UAL/compare-companies'
 const COMPARED = `${PAGE}?with=NKE&report=49&other=71`
 const COMPARE_49_71 = 'GET /compare/risk-factors/companies?first=49&second=71'
 const BOTH = { 'GET /companies/UAL': UNITED, 'GET /companies/NKE': NIKE }
+
+// A third company, with two reports that can be compared.
+const DELTA = {
+  ...NIKE,
+  name: 'Delta Air Lines, Inc.',
+  tickers: ['DAL'],
+  filings: NIKE.filings.map((filing) => ({
+    ...filing,
+    id: filing.id + 100,
+    status: 'ready' as const,
+  })),
+}
 
 /** Type a ticker into the box for the other company and look it up. */
 async function pickOther(user: ReturnType<typeof userEvent.setup>, ticker: string) {
@@ -15,6 +29,22 @@ async function pickOther(user: ReturnType<typeof userEvent.setup>, ticker: strin
   await user.clear(box)
   await user.type(box, ticker)
   await user.click(screen.getByRole('button', { name: 'Find company' }))
+}
+
+/** Stands in for the browser's Back button, which a test does not have. */
+function BackButton() {
+  const navigate = useNavigate()
+  return <button onClick={() => navigate(-1)}>Back in the browser</button>
+}
+
+function renderWithBack(path: string) {
+  return renderAt(
+    path,
+    <>
+      <AppRoutes />
+      <BackButton />
+    </>,
+  )
 }
 
 test('the page names the company and asks for the other one', async () => {
@@ -89,7 +119,8 @@ test('pressing Compare shows the summary and the three groups', async () => {
       '2 matches · 1 risk only in United Airlines Holdings, Inc. · 1 risk only in Nike, Inc.',
     ),
   ).toBeVisible()
-  expect(screen.getByText(/may be one the other company describes in other words/)).toBeVisible()
+  const note = screen.getByText(/may be one the other company describes in other words/)
+  expect(note).toHaveTextContent('Two matched risks may share only part of their subject')
 
   const shared = screen.getByRole('list', { name: 'Risks both describe' })
   const [strongest, second] = within(shared).getAllByRole('listitem')
@@ -170,6 +201,25 @@ test('a company whose section has no headings is named, with what its rows are',
   expect(screen.getAllByText(/found no risk headings/)).toHaveLength(1)
 })
 
+test.each([
+  [
+    1,
+    'Footnote found no risk headings in Nike, Inc.’s report, only one paragraph. It is compared as if it were a risk.',
+  ],
+  [0, 'Footnote found no text to compare in Nike, Inc.’s Risk Factors section.'],
+])('a section of %i paragraphs without headings is described as it is', async (risks, words) => {
+  mockApi({
+    ...BOTH,
+    [COMPARE_49_71]: {
+      ...COMPANIES_COMPARISON,
+      second: { ...COMPANIES_COMPARISON.second, has_headings: false, risks },
+    },
+  })
+  renderApp(COMPARED)
+
+  expect(await screen.findByText(/^Footnote found no/)).toHaveTextContent(words)
+})
+
 test('a group with nothing in it says why', async () => {
   const { first } = COMPANIES_COMPARISON
   mockApi({
@@ -189,6 +239,7 @@ test('a group with nothing in it says why', async () => {
   expect(screen.getByText('No risks were found in this report.')).toBeVisible()
   expect(screen.getByText('Every risk in this report has a match.')).toBeVisible()
 })
+
 test('a report that was never processed is named, with a link to open it, and nothing is sent', async () => {
   const user = userEvent.setup()
   const api = mockApi(BOTH)
@@ -285,6 +336,98 @@ test('an error from the API is shown, and the comparison can be tried again', as
   await user.click(screen.getByRole('button', { name: 'Compare' }))
   expect(await screen.findByRole('list', { name: 'Risks both describe' })).toBeVisible()
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('going back puts the ticker of the address in the box again', async () => {
+  const user = userEvent.setup()
+  mockApi({ ...BOTH, 'GET /companies/DAL': DELTA })
+  renderWithBack(PAGE)
+  const back = screen.getByRole('button', { name: 'Back in the browser' })
+
+  await pickOther(user, 'NKE')
+  await screen.findByLabelText('Nike, Inc.')
+  await pickOther(user, 'DAL')
+  await screen.findByLabelText('Delta Air Lines, Inc.')
+  // The box is still the same one, so a keyboard user has not lost their place.
+  const box = screen.getByLabelText('Ticker of the other company')
+  expect(box).toHaveValue('DAL')
+
+  await user.click(back)
+  expect(await screen.findByLabelText('Nike, Inc.')).toBeVisible()
+  expect(box).toHaveValue('NKE')
+
+  await user.click(back)
+  expect(screen.queryByLabelText('Nike, Inc.')).toBeNull()
+  expect(box).toHaveValue('')
+  expect(box).toBeInTheDocument()
+})
+
+test('a report picked for one company is forgotten when going back to another', async () => {
+  const user = userEvent.setup()
+  const api = mockApi({
+    ...BOTH,
+    'GET /companies/DAL': DELTA,
+    [COMPARE_49_71]: COMPANIES_COMPARISON,
+  })
+  renderWithBack(`${PAGE}?with=NKE`)
+
+  await pickOther(user, 'DAL')
+  await user.selectOptions(
+    await screen.findByLabelText('Delta Air Lines, Inc.'),
+    '2024 annual report',
+  )
+  await user.click(screen.getByRole('button', { name: 'Back in the browser' }))
+  await screen.findByLabelText('Nike, Inc.')
+  await user.click(screen.getByRole('button', { name: 'Compare' }))
+
+  expect(await screen.findByRole('list', { name: 'Risks both describe' })).toBeVisible()
+  expect(requestsMade(api)).toContain(COMPARE_49_71)
+})
+
+test('finding another company does not ask for the previous one again', async () => {
+  const user = userEvent.setup()
+  const api = mockApi({ ...BOTH, 'GET /companies/DAL': DELTA })
+  renderApp(`${PAGE}?with=NKE`)
+  await screen.findByLabelText('Nike, Inc.')
+
+  await pickOther(user, 'DAL')
+  await screen.findByLabelText('Delta Air Lines, Inc.')
+
+  expect(requestsMade(api).filter((request) => request === 'GET /companies/NKE')).toHaveLength(1)
+})
+
+test('finding the same company again asks again', async () => {
+  const user = userEvent.setup()
+  const api = mockApi(BOTH)
+  renderApp(`${PAGE}?with=NKE`)
+  await screen.findByLabelText('Nike, Inc.')
+
+  await pickOther(user, 'NKE')
+
+  await waitFor(() =>
+    expect(requestsMade(api).filter((request) => request === 'GET /companies/NKE')).toHaveLength(2),
+  )
+})
+
+test('comparing other reports does not ask for the previous comparison again', async () => {
+  const user = userEvent.setup()
+  const older = 'GET /compare/risk-factors/companies?first=57&second=71'
+  const api = mockApi({
+    ...BOTH,
+    [COMPARE_49_71]: COMPANIES_COMPARISON,
+    [older]: COMPANIES_COMPARISON,
+  })
+  renderApp(COMPARED)
+  await screen.findByRole('list', { name: 'Risks both describe' })
+
+  await user.selectOptions(
+    screen.getByRole('combobox', { name: 'United Airlines Holdings, Inc.' }),
+    '2023 annual report',
+  )
+  await user.click(screen.getByRole('button', { name: 'Compare' }))
+
+  await waitFor(() => expect(requestsMade(api)).toContain(older))
+  expect(requestsMade(api).filter((request) => request === COMPARE_49_71)).toHaveLength(1)
 })
 
 test('a link that names a report of neither company sends nothing and says so', async () => {

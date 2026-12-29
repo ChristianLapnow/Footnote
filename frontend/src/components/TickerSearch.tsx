@@ -7,7 +7,7 @@ const TICKER = /^[A-Z0-9.-]{1,10}$/
 interface TickerSearchProps {
   label?: string
   button?: string
-  initial?: string // what the box holds to start with
+  initial?: string // what the box holds to start with, and again whenever this changes
   onFind?: (ticker: string) => void // what to do with the ticker, instead of opening its page
 }
 
@@ -22,6 +22,15 @@ export function TickerSearch({
   const id = useId() // ties the label and the message to the input
   const [value, setValue] = useState(initial)
   const [problem, setProblem] = useState('')
+
+  // The Back button can change `initial` while the box is on the page, and the box
+  // must follow. Setting state here, not in an effect, never shows the old ticker.
+  const [followed, setFollowed] = useState(initial)
+  if (followed !== initial) {
+    setFollowed(initial)
+    setValue(initial)
+    setProblem('')
+  }
 
   function search() {
     const ticker = value.trim().toUpperCase()

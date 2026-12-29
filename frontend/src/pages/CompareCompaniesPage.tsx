@@ -74,7 +74,14 @@ export function CompareCompaniesPage() {
   const otherSymbol = (searchParams.get('with') ?? '').toUpperCase()
   // What the reader has chosen since the last Compare. Empty means "as the address says".
   const [picked, setPicked] = useState<{ report?: string; other?: string }>({})
-  // Count the presses of each button, so pressing it again after a failure asks again.
+  // The Back button can change the other company. A report picked for the one before is not its own.
+  const [pickedFor, setPickedFor] = useState(otherSymbol)
+  if (pickedFor !== otherSymbol) {
+    setPickedFor(otherSymbol)
+    setPicked({ report: picked.report })
+  }
+  // Count the presses that change nothing in the address, so pressing again after a failure
+  // asks again. Counting the others too would repeat the request the address still names.
   const [otherAttempt, setOtherAttempt] = useState(0)
   const [attempt, setAttempt] = useState(0)
   const resultHeading = useRef<HTMLHeadingElement>(null)
@@ -139,7 +146,7 @@ export function CompareCompaniesPage() {
     // The reports in the address belong to the company that was named before, so they go.
     setSearchParams({ with: found })
     setPicked({})
-    setOtherAttempt((count) => count + 1)
+    if (found === otherSymbol) setOtherAttempt((count) => count + 1)
   }
 
   const chosen = picked.report ?? String((report ?? newestReady(reports))?.id)
@@ -154,7 +161,7 @@ export function CompareCompaniesPage() {
       { replace: unchanged },
     )
     setPicked({})
-    setAttempt((count) => count + 1)
+    if (unchanged) setAttempt((count) => count + 1)
   }
 
   return (
@@ -282,6 +289,15 @@ function NoReports({ name }: { name: string }) {
   )
 }
 
+/** What to say of a section in which no risk headings were found. */
+function withoutHeadings({ company_name: name, risks: paragraphs }: ComparedCompany): string {
+  if (paragraphs === 0) return `Footnote found no text to compare in ${name}’s Risk Factors section.`
+  const found = `Footnote found no risk headings in ${name}’s report`
+  // A section can be a single sentence: "Not required for smaller reporting companies."
+  if (paragraphs === 1) return `${found}, only one paragraph. It is compared as if it were a risk.`
+  return `${found}, so its ${paragraphs} paragraphs are compared one by one. A paragraph listed as only in ${name} is not a whole risk.`
+}
+
 /** What the comparison found: the counts, then the three groups of risks. */
 function Result({
   result,
@@ -305,16 +321,15 @@ function Result({
       </p>
       <p className="compare__caution">
         Two risks are matched when they share enough telling words: the fewer risks use a word, the
-        more it counts. A risk listed under “Only” may be one the other company describes in other
-        words, so check the source text before relying on it.
+        more it counts. Two matched risks may share only part of their subject, and a risk listed
+        under “Only” may be one the other company describes in other words, so check the source text
+        before relying on either.
       </p>
       {[first, second]
         .filter((side) => !side.has_headings)
         .map((side) => (
           <p key={side.filing_id} className="notice compare__notice">
-            Footnote found no risk headings in {side.company_name}’s report, so its {side.risks}{' '}
-            paragraphs are compared one by one. A paragraph listed as only in {side.company_name} is
-            not a whole risk.
+            {withoutHeadings(side)}
           </p>
         ))}
 
