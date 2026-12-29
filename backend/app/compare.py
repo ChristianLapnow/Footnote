@@ -57,14 +57,30 @@ MOST_HEADING_SENTENCES = 2
 # A heading for a group of risks ("Risks Related to Our Business") is a short
 # title with no full stop.
 LONGEST_GROUP_HEADING_CHARS = 100
-# It opens with the word "risk" ("Risks Related to Our Business") or ends with
-# it ("Legal, Regulatory and ESG-related Risks", "General Risk Factors"). A
-# short line with the word in the middle is something else: the heading of one
-# risk ("Our business subjects us to liability risks from lawsuits") or an item
-# of a list. The known cost: a risk's own heading that is this short, has no
-# full stop and opens or ends with the word is taken for a title and left out.
-OPENS_WITH_RISK = re.compile(r"risks?\b", re.IGNORECASE)
-ENDS_WITH_RISK = re.compile(r"\brisks?(?: factors)?\W*$", re.IGNORECASE)
+# It names a risk in one of three ways:
+# 1. It opens with "risk" or "risks": "Risks related to our business".
+# 2. It ends with "risk", "risks" or "risk factors": "Legal and regulatory
+#    risks". Only a space, a colon, a dash or a closing bracket may follow.
+# 3. It has the word anywhere, and capitals like a title: "Legal and Regulatory
+#    Risks Related to Our Business". "Risk" has a capital, and no word of five
+#    letters or more is in small letters.
+# Any other short line is the heading of one risk ("Our business subjects us to
+# liability risks from lawsuits") or an item of a list. In "risk-based" and
+# "at-risk" the word is only half of another one, so 1 and 2 pass over them.
+#
+# Known costs:
+# (a) A risk's own heading that is this short, has no full stop and opens or
+#     ends with the word is taken for a title.
+# (b) A title in small letters with the word in the middle ("Operational risks
+#     related to our business") is not recognised.
+# (c) An item of a list that ends with the bare word ("• cybersecurity risks")
+#     is taken for a title.
+OPENS_WITH_RISK = re.compile(r"risks?(?![\w-])", re.IGNORECASE)
+ENDS_WITH_RISK = re.compile(r"(?<![\w-])risks?(?: factors)?[\s:)\]–—-]*$", re.IGNORECASE)
+RISK_IN_CAPITALS = re.compile(r"\bR(?:isk|ISK)")
+# The look-behind passes over the second half of "ESG-related", which has no
+# capital in a title either.
+LONG_WORD_IN_SMALL_LETTERS = re.compile(r"(?<![\w-])[a-z]{5,}")
 
 # Fewer headings than this in either report means the section is not written
 # as headed risks, and the two are compared paragraph by paragraph.
@@ -256,8 +272,12 @@ def _is_short_title(text: str) -> bool:
 
 
 def _is_group_heading(text: str) -> bool:
-    names_risk = OPENS_WITH_RISK.match(text) or ENDS_WITH_RISK.search(text)
-    return _is_short_title(text) and names_risk is not None
+    if not _is_short_title(text):
+        return False
+    if OPENS_WITH_RISK.match(text) or ENDS_WITH_RISK.search(text):
+        return True
+    has_title_capitals = not LONG_WORD_IN_SMALL_LETTERS.search(text)
+    return has_title_capitals and RISK_IN_CAPITALS.search(text) is not None
 
 
 def split_into_risks(lines: Sequence[Line]) -> list[Risk]:
