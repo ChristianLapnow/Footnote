@@ -6,12 +6,20 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.ai import EmbeddingError
+from app.compare import section_lines, split_into_risks
 from app.config import get_settings
 from app.deps import get_embedder
 from app.main import app
 from app.models import EMBEDDING_DIMENSIONS, Filing, Passage
 from tests.fake_sec import FakeSec, filing_row
-from tests.sample_filing import MDA, RISKS, SAMPLE_10K_HTML
+from tests.sample_filing import (
+    MDA,
+    RISKS,
+    RUN_IN_10K_HTML,
+    RUN_IN_MDA,
+    RUN_IN_RISKS,
+    SAMPLE_10K_HTML,
+)
 
 DOCUMENT_URL = (
     "https://www.sec.gov/Archives/edgar/data/1234567/000123456725000001/exmp-20241231.htm"
@@ -110,6 +118,36 @@ def test_only_what_a_reader_would_see_is_stored(client: TestClient, filing_id: i
     assert "HIDDEN-XBRL-FACTS" not in text
     assert "Example Corp designs, makes and sells widgets to customers in forty countries." in text
     assert "Revenue | $1,100 | $1,000" in text
+
+
+def test_a_risk_heading_in_bold_before_its_text_is_stored_on_a_line_of_its_own(
+    client: TestClient, sec: FakeSec, filing_id: int
+) -> None:
+    sec.add_document(DOCUMENT_URL, RUN_IN_10K_HTML)
+    client.post(f"/filings/{filing_id}/ingest")
+
+    passages = {
+        section["item"]: client.get(f"/filings/{filing_id}/sections/{section['id']}").json()[
+            "passages"
+        ]
+        for section in client.get(f"/filings/{filing_id}").json()["sections"]
+    }
+
+    risk_factors = [(passage["id"], passage["text"]) for passage in passages["Item 1A"]]
+    assert "\n".join(text for _, text in risk_factors).split("\n") == [
+        "GENERAL RISK FACTORS",
+        *[line for risk in RUN_IN_RISKS for line in risk],
+    ]
+    assert [risk.heading for risk in split_into_risks(section_lines(risk_factors))] == [
+        heading for heading, _ in RUN_IN_RISKS
+    ]
+    # Everywhere else such a paragraph stays one line, as it is on screen.
+    assert "\n".join(passage["text"] for passage in passages["Item 7"]).split("\n") == [
+        " ".join(RUN_IN_MDA),
+        "2024 | 2023",
+        "Revenue | $1,100 | $1,000",
+        "Net income | $120 | $95",
+    ]
 
 
 def test_every_passage_is_stored_with_its_embedding(

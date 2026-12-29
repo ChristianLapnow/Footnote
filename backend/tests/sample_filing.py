@@ -55,3 +55,35 @@ countries.</div>
 </table>
 </body>
 </html>"""
+
+# Some companies (Chevron is one) print the heading of a risk in bold at the
+# start of its first paragraph, with no full stop and no line break after it.
+RUN_IN_RISKS = [
+    (heading, f"{opening} We sell widgets in forty countries. Any loss could reduce our revenue.")
+    for heading, opening in [
+        ("We are exposed to the price of steel", "Steel is what widgets are made of."),
+        ("Our only factory could be damaged by a flood", "The factory stands beside a river."),
+        ("Attacks on our computer systems could expose data", "We hold many addresses."),
+        ("Our business subjects us to liability risks from lawsuits", "Widgets can break."),
+        ("New tariffs could raise our costs", "Half of our parts cross a border."),
+        ("Changes in tax laws may expose us to additional tax", "Tax laws change often."),
+    ]
+]
+RUN_IN_MDA = ("Results of the year", "Revenue grew 10% because we sold more widgets.")
+
+
+def _run_in(heading: str, body: str) -> str:
+    return (
+        f'<div><span style="font-weight:700">{heading} </span>'
+        f'<span style="font-weight:400">{body}</span></div>'
+    )
+
+
+# The report above with these risks, and with a paragraph that opens in bold in Item 7 too.
+RUN_IN_10K_HTML = SAMPLE_10K_HTML.replace(
+    "".join(f"<div>{risk}</div>" for risk in RISKS),
+    "<div>GENERAL RISK FACTORS</div>" + "".join(_run_in(*risk) for risk in RUN_IN_RISKS),
+).replace(
+    "<div>Revenue grew 10% because we sold more widgets at higher prices.</div>",
+    _run_in(*RUN_IN_MDA),
+)

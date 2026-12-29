@@ -21,6 +21,7 @@ from app.deps import get_embedder
 from app.main import app
 from app.retrieval import FoundPassage
 from tests.fake_sec import FakeSec, filing_row
+from tests.sample_filing import RUN_IN_10K_HTML, RUN_IN_RISKS
 from tests.test_ask import ARCHIVE, ScriptedAnswerer, ask, use
 from tests.test_compare_route import report_with
 from tests.test_search import WordEmbedder
@@ -118,6 +119,24 @@ def test_a_section_with_only_a_few_risks_gets_no_list(client: TestClient, sec: F
     [(_, sources)] = answerer.asked
     assert any(source.section.startswith("Item 1A") for source in sources)
     assert all("list of the headings" not in source.section for source in sources)
+
+
+def test_headings_that_run_into_the_text_are_listed_too(
+    client: TestClient, sec: FakeSec, db: Session
+) -> None:
+    row = filing_row("10-K", "0001234567-25-000003", "2025-02-01", "2024-12-31", "run-in.htm")
+    sec.add_company("EXMP", 1234567, "Example Corp", [row])
+    sec.add_document(f"{ARCHIVE}/000123456725000003/run-in.htm", RUN_IN_10K_HTML)
+    [filing] = client.get("/companies/EXMP").json()["filings"]
+    client.post(f"/filings/{filing['id']}/ingest")
+    sections = client.get(f"/filings/{filing['id']}").json()["sections"]
+    [section_id] = [section["id"] for section in sections if section["item"] == "Item 1A"]
+
+    found = FoundPassage(1, section_id, "Item 1A", "Risk Factors", "Text.", 0.5)
+    outline = risk_outline(db, [found])
+
+    assert outline is not None
+    assert outline.text.splitlines() == [f"- {heading}" for heading, _ in RUN_IN_RISKS]
 
 
 def test_the_list_names_every_risk_however_many_there_are() -> None:

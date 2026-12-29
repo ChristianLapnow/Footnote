@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.ingest.html_text import RunInParagraph
 from app.ingest.sections import SectionText, split_into_sections
 
 MDA = "Management's Discussion and Analysis of Financial Condition and Results of Operations"
@@ -252,6 +253,35 @@ def test_statements_printed_without_a_heading_start_at_their_contents_entry() ->
     ]
     assert sections[1].paragraphs[-80:] == statements
     assert sections[2].paragraphs == discussion
+
+
+@pytest.mark.parametrize(
+    ("form_type", "risk_factors", "next_item"),
+    [
+        ("10-K", "Item 1A. Risk Factors", "Item 1B. Unresolved Staff Comments"),
+        ("10-Q", "Part II, Item 1A. Risk Factors", "Part II, Item 5. Other Information"),
+    ],
+)
+def test_run_in_headings_get_a_line_of_their_own_in_risk_factors_only(
+    form_type: str, risk_factors: str, next_item: str
+) -> None:
+    run_in = RunInParagraph("Prices may fall We sell oil.", len("Prices may fall"))
+
+    before, risks, after = split_into_sections(
+        [run_in, risk_factors, run_in, "Oil is all we sell.", next_item, run_in], form_type
+    )
+
+    assert risks.paragraphs == ["Prices may fall", "We sell oil.", "Oil is all we sell."]
+    assert before.paragraphs == after.paragraphs == ["Prices may fall We sell oil."]
+
+
+def test_an_item_heading_partly_in_bold_is_still_found() -> None:
+    heading = RunInParagraph("Item 1A. Risk Factors", len("Item 1A."))
+
+    sections = split_into_sections(["Item 1. Business", "About us.", heading, "A risk."], "10-K")
+
+    assert labels(sections) == ["Item 1", "Item 1A"]
+    assert sections[1].paragraphs == ["A risk."]
 
 
 def test_the_signatures_are_not_part_of_the_last_item() -> None:
