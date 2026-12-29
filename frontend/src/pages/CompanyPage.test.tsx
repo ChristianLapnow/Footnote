@@ -70,3 +70,22 @@ test('a company with fewer than two annual reports has nothing to compare', asyn
   await screen.findByRole('heading', { name: 'Apple Inc.' })
   expect(screen.queryByRole('link', { name: 'Compare Risk Factors between years' })).toBeNull()
 })
+
+test('a company with an annual report offers to compare it with another company', async () => {
+  mockApi({ 'GET /companies/AAPL': APPLE })
+  renderApp('/company/AAPL')
+
+  expect(
+    await screen.findByRole('link', { name: 'Compare Risk Factors with another company' }),
+  ).toHaveAttribute('href', '/company/AAPL/compare-companies')
+})
+
+test('a company with only quarterly reports has nothing to compare with another company', async () => {
+  mockApi({ 'GET /companies/AAPL': { ...APPLE, filings: [APPLE.filings[0]] } })
+  renderApp('/company/AAPL')
+
+  await screen.findByRole('heading', { name: 'Apple Inc.' })
+  expect(
+    screen.queryByRole('link', { name: 'Compare Risk Factors with another company' }),
+  ).toBeNull()
+})

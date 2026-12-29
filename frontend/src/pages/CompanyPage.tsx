@@ -84,6 +84,14 @@ export function CompanyPage() {
               <Link to={`/company/${symbol}/compare`}>Compare Risk Factors between years</Link>
             </p>
           )}
+          {/* One is enough here: the other report comes from the other company. */}
+          {company.filings.some((filing) => filing.form_type === '10-K') && (
+            <p className="company__compare">
+              <Link to={`/company/${symbol}/compare-companies`}>
+                Compare Risk Factors with another company
+              </Link>
+            </p>
+          )}
           <p className="company__note">
             The first time anyone opens a report, it is fetched from the SEC and split into
             sections. That takes up to a minute; after that it opens at once.

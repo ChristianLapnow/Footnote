@@ -109,3 +109,12 @@ import type { RiskComparison } from './types'
 export function compareRiskFactors(olderId: number, newerId: number): Promise<RiskComparison> {
   return request<RiskComparison>(`/compare/risk-factors?older=${olderId}&newer=${newerId}`)
 }
+
+import type { CompaniesComparison } from './types'
+
+/** Which risks the annual reports of two companies both describe, and which only one of them does. */
+export function compareCompanies(firstId: number, secondId: number): Promise<CompaniesComparison> {
+  return request<CompaniesComparison>(
+    `/compare/risk-factors/companies?first=${firstId}&second=${secondId}`,
+  )
+}

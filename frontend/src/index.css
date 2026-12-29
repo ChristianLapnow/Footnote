@@ -1388,7 +1388,19 @@ a:hover {
   cursor: pointer;
 }
 
-/* On a narrow screen the two years go one above the other, earlier first. */
+/* ---------- Compare: two companies ---------- */
+
+/* The title of a group of risks ("Risks both describe"), over the same rule as the filters. */
+.compare__group {
+  margin-top: var(--space-8);
+  padding-bottom: var(--space-3);
+  border-bottom: var(--rule-heavy);
+  font-size: var(--text-large);
+  font-weight: 700;
+  overflow-wrap: break-word;
+}
+
+/* On a narrow screen the two sides go one above the other: the earlier year, or the first company. */
 @media (max-width: 52rem) {
   .risk__sides {
     grid-template-columns: minmax(0, 1fr);
