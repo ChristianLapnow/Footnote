@@ -308,3 +308,148 @@ def test_each_risk_says_how_much_it_changed_and_the_biggest_changes_come_first(
             assert (risk["change_share"], risk["words_added"], risk["words_removed"]) == (0, 0, 0)
         else:
             assert 0 < risk["change_share"] < 1
+
+
+# ---------- Two companies ----------
+
+COMPANIES_URL = "/compare/risk-factors/companies"
+
+
+def refusal(client: TestClient, first: int, second: int) -> tuple[int, str]:
+    """The status and the message with which a comparison of two companies is refused."""
+    response = client.get(COMPANIES_URL, params={"first": first, "second": second})
+    return response.status_code, response.json()["detail"]
+
+
+def test_two_companies_are_compared_risk_by_risk(
+    client: TestClient, filings: dict[str, int]
+) -> None:
+    params = {"first": filings["2023"], "second": filings["other-company"]}
+    response = client.get(COMPANIES_URL, params=params)
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    first, second = body["first"], body["second"]
+    assert (first["company_name"], first["company_tickers"]) == ("Example Corp", ["EXMP"])
+    assert (second["company_name"], second["company_tickers"]) == ("Other Corp", ["OTHR"])
+    assert first["filing_id"] == filings["2023"]
+    assert (first["period_end"], first["filing_date"]) == ("2023-12-31", "2024-02-01")
+    assert (first["risks"], first["has_headings"]) == (3, True)
+    assert second["filing_id"] == filings["other-company"]
+
+    assert body["summary"] == {"shared": 2, "only_first": 1, "only_second": 1}
+    # The strongest match first: word for word, then the edited one.
+    same, edited = body["shared"]
+    assert same["first"]["heading"] == same["second"]["heading"] == STEEL[0]
+    assert same["score"] == 1.0
+    assert "steel" in same["shared_words"]
+    assert edited["first"]["text"] == "\n".join(RETAILERS)
+    assert edited["second"]["text"] == "\n".join(RETAILERS_EDITED)
+    assert [risk["heading"] for risk in body["only_first"]] == [FACTORY[0]]
+    assert [risk["heading"] for risk in body["only_second"]] == [CYBER[0]]
+
+
+def test_the_company_asked_for_first_is_answered_first(
+    client: TestClient, filings: dict[str, int]
+) -> None:
+    params = {"first": filings["other-company"], "second": filings["2023"]}
+    body = client.get(COMPANIES_URL, params=params).json()
+
+    assert body["first"]["company_name"] == "Other Corp"
+    assert [risk["heading"] for risk in body["only_first"]] == [CYBER[0]]
+
+
+def test_each_risk_of_two_companies_links_to_the_passage_it_starts_in(
+    client: TestClient, filings: dict[str, int]
+) -> None:
+    params = {"first": filings["2023"], "second": filings["other-company"]}
+    body = client.get(COMPANIES_URL, params=params).json()
+
+    for side in ("first", "second"):
+        filing_id, section_id = body[side]["filing_id"], body[side]["section_id"]
+        section = client.get(f"/filings/{filing_id}/sections/{section_id}").json()
+        passages = {passage["id"]: passage["text"] for passage in section["passages"]}
+        for risk in [*[pair[side] for pair in body["shared"]], *body[f"only_{side}"]]:
+            assert risk["section_id"] == section_id
+            assert risk["heading"] in passages[risk["passage_id"]]
+
+
+def test_a_company_that_writes_without_headings_is_marked(client: TestClient, sec: FakeSec) -> None:
+    with_headings = report_with([STEEL, CYBER])
+    without = with_headings.replace(STEEL[0], "").replace(CYBER[0], "")
+    ids = []
+    companies = {"HEAD": (1111111, with_headings), "PLAIN": (5555555, without)}
+    for ticker, (cik, _) in companies.items():
+        row = filing_row("10-K", f"000{cik}-26-000001", "2026-02-01", "2025-12-31", "k.htm")
+        sec.add_company(ticker, cik, f"{ticker} Corp", [row])
+    for ticker, (cik, html) in companies.items():
+        sec.add_document(f"{ARCHIVE}/{cik}/000{cik}26000001/k.htm", html)
+        [filing] = client.get(f"/companies/{ticker}").json()["filings"]
+        assert client.post(f"/filings/{filing['id']}/ingest").status_code == 202
+        ids.append(filing["id"])
+
+    body = client.get(COMPANIES_URL, params={"first": ids[0], "second": ids[1]}).json()
+
+    assert body["first"]["has_headings"] is True
+    assert body["second"]["has_headings"] is False
+
+
+def test_comparing_companies_with_an_unknown_filing_is_a_404(
+    client: TestClient, filings: dict[str, int]
+) -> None:
+    assert refusal(client, 999999, filings["2023"]) == (404, "No such filing.")
+    assert refusal(client, filings["2023"], 999999) == (404, "No such filing.")
+
+
+def test_a_report_is_not_compared_with_itself_as_two_companies(
+    client: TestClient, filings: dict[str, int]
+) -> None:
+    refused = refusal(client, filings["2023"], filings["2023"])
+
+    assert refused == (400, "Pick two different reports.")
+
+
+def test_a_quarterly_report_is_not_compared_with_another_company(
+    client: TestClient, filings: dict[str, int]
+) -> None:
+    refused = refusal(client, filings["quarterly"], filings["other-company"])
+
+    assert refused == (400, "Risk Factors can only be compared between annual reports (10-K).")
+
+
+def test_two_reports_of_one_company_are_sent_to_the_comparison_of_years(
+    client: TestClient, filings: dict[str, int]
+) -> None:
+    status, message = refusal(client, filings["2023"], filings["2025"])
+
+    assert status == 400
+    assert message == (
+        "Both reports are Example Corp’s. To compare two years of one company, "
+        "use “Compare Risk Factors between years” on its page."
+    )
+
+
+def test_a_report_that_cannot_be_compared_is_named_by_its_company_and_year(
+    client: TestClient, filings: dict[str, int]
+) -> None:
+    """Two companies often have a report for the same year, so the year alone would not do."""
+    not_processed = (
+        409,
+        "Example Corp: The annual report for 2022 has not been processed yet. "
+        "Open it once to process it, then compare again.",
+    )
+    assert refusal(client, filings["2022"], filings["other-company"]) == not_processed
+    assert refusal(client, filings["other-company"], filings["2022"]) == not_processed
+
+    assert refusal(client, filings["other-company"], filings["2021"]) == (
+        409,
+        "Example Corp: The annual report for 2021 has no separate Risk Factors section, "
+        "so it cannot be compared.",
+    )
+
+
+@pytest.mark.parametrize("first", ["3000000000", "0", "one"])
+def test_a_filing_id_that_cannot_exist_is_a_422(client: TestClient, first: str) -> None:
+    response = client.get(COMPANIES_URL, params={"first": first, "second": 1})
+
+    assert response.status_code == 422
