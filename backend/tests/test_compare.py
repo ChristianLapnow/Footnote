@@ -209,6 +209,9 @@ def test_the_introduction_and_the_headings_of_groups_are_not_risks() -> None:
         # The word is only half of a longer one here.
         "Risk-based capital rules could limit our lending",
         "We may not collect on loans that are at-risk",
+        "New Risk-Based Capital Rules Could Limit Lending",
+        "Losses on At-Risk Loans Could Hurt Our Results",
+        "Our Reliance on Risky Suppliers Could Harm Us",
     ],
 )
 def test_a_short_heading_about_a_risk_is_not_the_title_of_a_group(heading: str) -> None:
@@ -260,6 +263,9 @@ def test_a_label_inside_a_risk_is_not_a_risk_of_its_own() -> None:
         "• increased credit risk;",
         "foreign currency exchange rate risk,",
         "• risk of loss;",
+        "• Credit Risk;",
+        "Foreign Currency Exchange Rate Risk,",
+        "• Market Risk and Volatility,",
     ],
 )
 def test_an_item_of_a_list_that_names_a_risk_stays_in_the_text(item: str) -> None:
