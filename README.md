@@ -280,9 +280,12 @@ docker compose exec api python -m app.evaluate --local --json /tmp/run.json --co
   had. Such a file is marked as unfinished, and `--compare old.json new.json` refuses it.
 - The file records what produced the run: the commit, whether files differed from it
   (`--uncommitted-changes yes` or `no`), the two models, the address of the API it searched
-  through, and a hash of the questions file.
+  through, the questions file and a hash of it. A questions file inside `backend/` is recorded
+  by its path from there, and any other by its name only.
   There is no git inside the container, so the commit has to be passed in as above. Left out,
   it is recorded as unknown; the script never guesses it.
+- It also records whether the list of risk headings was on or off and, for each answer, whether
+  there was a list to give and whether it was given. Only `--local` can know these.
 - A question the model server or the API fails on is an error, not a wrong answer. It is
   listed under "Could not be asked" and left out of every answer score, in the printed report
   and in the saved file alike. The search is still scored for it if the search worked. Rerun
@@ -290,7 +293,8 @@ docker compose exec api python -m app.evaluate --local --json /tmp/run.json --co
   error.
 - `/tmp/run.json` is inside the container and goes when the container is recreated. To keep a
   run, copy it out: `docker compose cp api:/tmp/run.json $HOME\footnote-run.json`.
-- `--compare` warns when the two runs did not use the same questions file.
+- `--compare` warns when the two runs did not use the same questions file, and says when one
+  had the list of risk headings on and the other had it off.
 
 A question passes only if it passes every check that applies to it:
 
@@ -449,8 +453,11 @@ And the test cannot tell a better answer from one that repeats the filing's head
 
 - All three of Disney's gains, and Caterpillar's one, are in sentences that cite the list of
   headings as their source. Disney's answer ends with a run of ten short risks, all cited to it.
-- Nike's three gains cite ordinary passages, not the list. The list was in front of the model
-  and the answer changed, but nothing in the answer points to it.
+- Two of Nike's three gains (manufacturers and supply chain; technology and privacy) are in
+  parts of the answer that cite ordinary passages. The third (competition) cites source [5].
+  A saved citation records only a passage's id, and the list of headings is saved under the id
+  of the section's first passage, so the file cannot rule out that [5] was the list. Either
+  way, the list was in front of the model and the answer changed.
 - Nike's answer without the list scored 0 of 7. It named store leases, digital platforms,
   "global trade and business abroad", compliance and new investments. The trade remark may have
   meant the tariffs theme, whose wordings ("tariff", "trade polic" and others) do not find it.
@@ -461,8 +468,11 @@ One departure from the plan. The first run without the list printed its scores b
 file, because the command gave a path the program could not write to. That was a mistake in the
 command, not a model error. The run was repeated with the same setting and nothing else
 changed. Both gave the same score for every company; the first run's answers were not kept, so
-whether the words matched is not known. The two saved runs and the first run's printout are in
-`evaluation-results/unseen-companies/` (in the printout, the name of a local folder is replaced).
+whether the words matched is not known. The saved runs were made with `--uncommitted-changes no`
+added to the commands above, which is why they record that no file differed from the commit. The
+two saved runs and the first run's printout are in `evaluation-results/unseen-companies/` (in the
+printout, the name of a local folder is replaced, and the first line, naming the commit, was
+added by hand).
 
 What this evaluation cannot tell you:
 
@@ -666,6 +676,7 @@ frontend/
     format.ts          dates and labels as shown on the page
     pages/             the home, company, filing, comparison and not-found pages
     components/        the search box, the reader, the question box, the page frame
+evaluation-results/    saved runs of the unseen-company test
 scripts/
   deploy-azure.ps1     creates the Azure resources and deploys to them
 docker-compose.yml     the three local services
