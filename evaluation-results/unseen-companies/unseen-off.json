@@ -1,0 +1,654 @@
+{
+  "complete": true,
+  "run": {
+    "commit": "f11a08cb1da762eeba986a325d07e51839dbbfff",
+    "uncommitted_changes": false,
+    "api_url": "http://localhost:8000",
+    "embedding_model": "bge-m3",
+    "answer_model": "qwen3:8b",
+    "questions_file": "app/eval_questions_unseen.json",
+    "questions_sha256": "6b52f0470675817c0f65e34c101e9e6e3cd8042c3970599f734601d195ad1025",
+    "risk_headings": "off"
+  },
+  "limit": 5,
+  "asked": true,
+  "answered_in_process": true,
+  "summary": {
+    "retrieval": {
+      "all": {
+        "questions": 6,
+        "found_first": 6,
+        "in_first_3": 6,
+        "in_first_5": 6,
+        "mean_reciprocal_rank": 1.0,
+        "mean_points_in_passages": 0.7143
+      },
+      "broad": {
+        "questions": 6,
+        "found_first": 6,
+        "in_first_3": 6,
+        "in_first_5": 6,
+        "mean_reciprocal_rank": 1.0,
+        "mean_points_in_passages": 0.7143
+      }
+    },
+    "answers": {
+      "all": {
+        "asked": 6,
+        "errors": 0,
+        "skipped": 0,
+        "passed": 2,
+        "answerable": 6,
+        "answered": 6,
+        "cite_right_part": 6,
+        "unanswerable": 0,
+        "turned_down": 0,
+        "with_facts": 0,
+        "all_facts_stated": 0,
+        "all_facts_supported": 0,
+        "with_points": 6,
+        "mean_points_covered": 0.381
+      },
+      "broad": {
+        "asked": 6,
+        "errors": 0,
+        "skipped": 0,
+        "passed": 2,
+        "answerable": 6,
+        "answered": 6,
+        "cite_right_part": 6,
+        "unanswerable": 0,
+        "turned_down": 0,
+        "with_facts": 0,
+        "all_facts_stated": 0,
+        "all_facts_supported": 0,
+        "with_points": 6,
+        "mean_points_covered": 0.381
+      }
+    }
+  },
+  "questions": [
+    {
+      "ticker": "MSFT",
+      "question": "What are the main risks to the business?",
+      "kind": "broad",
+      "answerable": true,
+      "expected_items": [
+        "Item 1A"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 7454,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 7421,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 7387,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 7415,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 7405,
+          "section_item": "Item 1A"
+        }
+      ],
+      "points_in_passages": {
+        "met": [
+          "intense competition",
+          "cyberattacks and security vulnerabilities",
+          "personal data and privacy",
+          "laws and regulation, including antitrust"
+        ],
+        "missing": [
+          "large cloud and AI investments may not pay off",
+          "harm or liability from how AI is built and used",
+          "datacenter capacity, power and component supply, and outages"
+        ],
+        "share": 0.5714
+      },
+      "ask_error": null,
+      "answered": true,
+      "answer": "The main risks to the business include global operational and economic risks [1], security, privacy, and execution risks [2], strategic and competitive risks [3], costs of security measures reducing operating margins [4], cyber incidents and attacks [5], and cybersecurity, data privacy, and platform abuse risks [6].",
+      "citations": [
+        {
+          "passage_id": 7454,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 7421,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 7387,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 7415,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 7405,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 7402,
+          "section_item": "Item 1A"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": {
+        "met": [
+          "intense competition",
+          "cyberattacks and security vulnerabilities",
+          "personal data and privacy"
+        ],
+        "missing": [
+          "large cloud and AI investments may not pay off",
+          "harm or liability from how AI is built and used",
+          "datacenter capacity, power and component supply, and outages",
+          "laws and regulation, including antitrust"
+        ],
+        "share": 0.4286
+      },
+      "risk_headings_available": true,
+      "passed": false,
+      "failures": [
+        "points 3 of 7, missing: large cloud and AI investments may not pay off, harm or liability from how AI is built and used, datacenter capacity, power and component supply, and outages, laws and regulation, including antitrust"
+      ],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "CVX",
+      "question": "What are the main risks to the business?",
+      "kind": "broad",
+      "answerable": true,
+      "expected_items": [
+        "Item 1A"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 7698,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 7707,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 7706,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 7708,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 7703,
+          "section_item": "Item 1A"
+        }
+      ],
+      "points_in_passages": {
+        "met": [
+          "oil and gas price swings",
+          "physical disruption and operating hazards",
+          "cyberattacks",
+          "political instability, sanctions and government or tax action",
+          "climate change, greenhouse gas regulation and ESG pressure"
+        ],
+        "missing": [
+          "failing to replace the oil and gas it produces",
+          "the Hess acquisition not delivering its expected benefits"
+        ],
+        "share": 0.7143
+      },
+      "ask_error": null,
+      "answered": true,
+      "answer": "The main risks to Chevron's business include changing commodity prices [1], risks related to artificial intelligence technologies [2], cyber threats and incidents [3], operational risks and hazards in the energy industry [4], physical risks such as storm severity and sea level rise [5], and risks related to future acquisitions, dispositions, and regulatory changes [6].",
+      "citations": [
+        {
+          "passage_id": 7698,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 7707,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 7706,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 7708,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 7703,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 7635,
+          "section_item": ""
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": {
+        "met": [
+          "oil and gas price swings",
+          "physical disruption and operating hazards",
+          "cyberattacks",
+          "the Hess acquisition not delivering its expected benefits"
+        ],
+        "missing": [
+          "failing to replace the oil and gas it produces",
+          "political instability, sanctions and government or tax action",
+          "climate change, greenhouse gas regulation and ESG pressure"
+        ],
+        "share": 0.5714
+      },
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "CAT",
+      "question": "What are the main risks to the business?",
+      "kind": "broad",
+      "answerable": true,
+      "expected_items": [
+        "Item 1A"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 8074,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8104,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8081,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8082,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8054,
+          "section_item": "Item 1"
+        }
+      ],
+      "points_in_passages": {
+        "met": [
+          "cyclical demand tied to the economy and customers' spending",
+          "trade policy and geopolitics",
+          "competition and pricing pressure",
+          "cybersecurity and information technology threats",
+          "environmental, emissions and climate regulation"
+        ],
+        "missing": [
+          "supply chain disruption and material costs",
+          "Cat Financial and funding: credit losses, liquidity, credit ratings"
+        ],
+        "share": 0.7143
+      },
+      "ask_error": null,
+      "answered": true,
+      "answer": "The main risks to the business include global operational risks such as political and economic instability, transportation disruptions, and legal compliance risks [1][2]. There are also risks related to acquisitions and divestitures, including unexpected liabilities, integration challenges, and cultural mismatches [3][4]. Additionally, the financial products segment faces risks related to Cat Financial's ability to access funding and meet cash requirements [5].",
+      "citations": [
+        {
+          "passage_id": 8074,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8104,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8081,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8082,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8089,
+          "section_item": "Item 1A"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": {
+        "met": [
+          "Cat Financial and funding: credit losses, liquidity, credit ratings",
+          "trade policy and geopolitics"
+        ],
+        "missing": [
+          "cyclical demand tied to the economy and customers' spending",
+          "supply chain disruption and material costs",
+          "competition and pricing pressure",
+          "cybersecurity and information technology threats",
+          "environmental, emissions and climate regulation"
+        ],
+        "share": 0.2857
+      },
+      "risk_headings_available": true,
+      "passed": false,
+      "failures": [
+        "points 2 of 7, missing: cyclical demand tied to the economy and customers' spending, supply chain disruption and material costs, competition and pricing pressure, cybersecurity and information technology threats, environmental, emissions and climate regulation"
+      ],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "VZ",
+      "question": "What are the main risks to the business?",
+      "kind": "broad",
+      "answerable": true,
+      "expected_items": [
+        "Item 1A"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 8431,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8441,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8433,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8444,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8456,
+          "section_item": "Item 1A"
+        }
+      ],
+      "points_in_passages": {
+        "met": [
+          "competition",
+          "cyberattacks on networks and systems",
+          "dependence on key suppliers and vendors",
+          "regulation and licences",
+          "lawsuits, including lead-sheathed cables"
+        ],
+        "missing": [
+          "network and system failures or outages",
+          "large debt and the cost of financing"
+        ],
+        "share": 0.7143
+      },
+      "ask_error": null,
+      "answered": true,
+      "answer": "The main risks to the business include the use and expansion of AI with associated technological, regulatory, ethical and other risks [1], reliance on foreign suppliers and vendors with associated cybersecurity, data privacy and compliance risks [2], potential trade tensions and tariffs impacting cost structure and profitability [3], damage to reputation and brands [4], changes in the regulatory framework [4], and risks associated with mergers, acquisitions, and other strategic transactions [5].",
+      "citations": [
+        {
+          "passage_id": 8431,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8441,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8433,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8444,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8456,
+          "section_item": "Item 1A"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": {
+        "met": [
+          "cyberattacks on networks and systems",
+          "dependence on key suppliers and vendors",
+          "regulation and licences"
+        ],
+        "missing": [
+          "competition",
+          "network and system failures or outages",
+          "large debt and the cost of financing",
+          "lawsuits, including lead-sheathed cables"
+        ],
+        "share": 0.4286
+      },
+      "risk_headings_available": true,
+      "passed": false,
+      "failures": [
+        "points 3 of 7, missing: competition, network and system failures or outages, large debt and the cost of financing, lawsuits, including lead-sheathed cables"
+      ],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "NKE",
+      "question": "What are the main risks to the business?",
+      "kind": "broad",
+      "answerable": true,
+      "expected_items": [
+        "Item 1A"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 8830,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8834,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8850,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8861,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8798,
+          "section_item": "Item 1A"
+        }
+      ],
+      "points_in_passages": {
+        "met": [
+          "damage to the brand and reputation, including through endorsers",
+          "misjudging consumer preferences and demand, and inventory",
+          "intense competition",
+          "the world economy and currency swings",
+          "reliance on contract manufacturers and the supply chain",
+          "tariffs and trade policy",
+          "technology failures, cyberattacks and data privacy"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "ask_error": null,
+      "answered": true,
+      "answer": "The main risks to the business include poor performance of individual or multiple stores leading to lease termination costs and other expenses [1], risks related to scaling and adapting digital platforms [2], global trade and business abroad risks [3], legal and compliance risks [4], and risks associated with new investments and strategic initiatives [5].",
+      "citations": [
+        {
+          "passage_id": 8830,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8834,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8850,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8861,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 8873,
+          "section_item": "Item 1A"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": {
+        "met": [],
+        "missing": [
+          "damage to the brand and reputation, including through endorsers",
+          "misjudging consumer preferences and demand, and inventory",
+          "intense competition",
+          "the world economy and currency swings",
+          "reliance on contract manufacturers and the supply chain",
+          "tariffs and trade policy",
+          "technology failures, cyberattacks and data privacy"
+        ],
+        "share": 0.0
+      },
+      "risk_headings_available": true,
+      "passed": false,
+      "failures": [
+        "points 0 of 7, missing: damage to the brand and reputation, including through endorsers, misjudging consumer preferences and demand, and inventory, intense competition, the world economy and currency swings, reliance on contract manufacturers and the supply chain, tariffs and trade policy, technology failures, cyberattacks and data privacy"
+      ],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "DIS",
+      "question": "What are the main risks to the business?",
+      "kind": "broad",
+      "answerable": true,
+      "expected_items": [
+        "Item 1A"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 9175,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 9166,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 9135,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 9178,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 9142,
+          "section_item": "Item 1A"
+        }
+      ],
+      "points_in_passages": {
+        "met": [
+          "economic downturns and inflation",
+          "technology change and the shift from linear TV to streaming",
+          "misjudging consumer tastes and preferences",
+          "intellectual property: expiring copyrights, piracy, infringement"
+        ],
+        "missing": [
+          "uncontrollable events that disrupt travel and the parks",
+          "competition",
+          "renewing programming rights and distribution contracts"
+        ],
+        "share": 0.5714
+      },
+      "ask_error": null,
+      "answered": true,
+      "answer": "The main risks to the business include claims and litigation over intellectual property infringement [1], labor disputes that disrupt operations and affect profitability [2], economic downturns impacting results of operations and financial condition [3], risks related to cybersecurity and data compromises [4], misalignment with public and consumer tastes [5], and adverse impacts from health concerns, weather, political developments, legal changes, macroeconomic conditions, and other global factors [6].",
+      "citations": [
+        {
+          "passage_id": 9175,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 9166,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 9135,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 9178,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 9142,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 9146,
+          "section_item": "Item 1A"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": {
+        "met": [
+          "economic downturns and inflation",
+          "misjudging consumer tastes and preferences",
+          "uncontrollable events that disrupt travel and the parks",
+          "intellectual property: expiring copyrights, piracy, infringement"
+        ],
+        "missing": [
+          "technology change and the shift from linear TV to streaming",
+          "competition",
+          "renewing programming rights and distribution contracts"
+        ],
+        "share": 0.5714
+      },
+      "risk_headings_available": true,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    }
+  ]
+}

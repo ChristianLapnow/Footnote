@@ -1,0 +1,703 @@
+[
+  {
+    "ticker": "MSFT",
+    "form_type": "10-K",
+    "kind": "broad",
+    "question": "What are the main risks to the business?",
+    "expected_items": [
+      "Item 1A"
+    ],
+    "answerable": true,
+    "why": "Item 1A (Risk Factors) runs to 71 passages. A good answer names the big risks, and no single passage holds them all. The list of risk headings was not developed on this company.",
+    "expected_points": [
+      {
+        "name": "intense competition",
+        "any_of": [
+          "compet",
+          "rival"
+        ]
+      },
+      {
+        "name": "large cloud and AI investments may not pay off",
+        "any_of": [
+          "capital expenditure",
+          "capex",
+          "ai investment",
+          "investment in ai",
+          "investments in ai",
+          "cloud and ai strategy",
+          "substantial investment",
+          "significant investment",
+          "expected return",
+          "monetiz",
+          "monetis",
+          "underutili",
+          "demand for ai",
+          "ai demand",
+          "adoption of ai",
+          "ai adoption",
+          "return on investment",
+          "returns on"
+        ]
+      },
+      {
+        "name": "cyberattacks and security vulnerabilities",
+        "any_of": [
+          "cyber",
+          "security vulnerabilit",
+          "security breach",
+          "security incident",
+          "hack",
+          "nation-state",
+          "nation state",
+          "ransomware",
+          "malware",
+          "threat actor"
+        ]
+      },
+      {
+        "name": "personal data and privacy",
+        "any_of": [
+          "privacy",
+          "personal data",
+          "personal information",
+          "data protection",
+          "gdpr"
+        ]
+      },
+      {
+        "name": "harm or liability from how AI is built and used",
+        "any_of": [
+          "responsible ai",
+          "bias",
+          "ethic",
+          "hallucinat",
+          "ai safety",
+          "misused",
+          "harmful content",
+          "harmful output",
+          "misuse of ai"
+        ]
+      },
+      {
+        "name": "datacenter capacity, power and component supply, and outages",
+        "any_of": [
+          "datacenter",
+          "data center",
+          "data centre",
+          "infrastructure capacity",
+          "capacity constraint",
+          "electric",
+          "power availab",
+          "semiconductor",
+          "gpu",
+          "graphics processing",
+          "supply chain",
+          "supply constraint",
+          "supply problem",
+          "shortage",
+          "outage"
+        ]
+      },
+      {
+        "name": "laws and regulation, including antitrust",
+        "any_of": [
+          "regulat",
+          "antitrust",
+          "anti-trust",
+          "competition law",
+          "legislat",
+          "export control"
+        ]
+      }
+    ],
+    "source_quote": "We face intense competition across all markets for our products and services, which could adversely affect our results of operations."
+  },
+  {
+    "ticker": "CVX",
+    "form_type": "10-K",
+    "kind": "broad",
+    "question": "What are the main risks to the business?",
+    "expected_items": [
+      "Item 1A"
+    ],
+    "answerable": true,
+    "why": "Item 1A (Risk Factors) runs to 34 passages. A good answer names the big risks, and no single passage holds them all. The list of risk headings was not developed on this company.",
+    "expected_points": [
+      {
+        "name": "oil and gas price swings",
+        "any_of": [
+          "commodity price",
+          "commodities price",
+          "price volatil",
+          "volatile price",
+          "oil price",
+          "gas price",
+          "crude price",
+          "price of oil",
+          "prices of oil",
+          "price of crude",
+          "prices of crude",
+          "low prices",
+          "lower prices",
+          "price fluctuat",
+          "fluctuations in global prices",
+          "price decline",
+          "commodities business"
+        ]
+      },
+      {
+        "name": "failing to replace the oil and gas it produces",
+        "any_of": [
+          "develop resources",
+          "developing resources",
+          "develop new resources",
+          "resource development",
+          "development of resources",
+          "extractive",
+          "deplet",
+          "drilling success",
+          "inventory of economic projects",
+          "inventory of projects",
+          "replace production",
+          "replacing production",
+          "replace the crude",
+          "replacing the crude",
+          "replace reserves",
+          "replacing reserves",
+          "replace the oil",
+          "replacing the oil",
+          "reserve replacement"
+        ]
+      },
+      {
+        "name": "physical disruption and operating hazards",
+        "any_of": [
+          "hurricane",
+          "storm",
+          "flood",
+          "wildfire",
+          "earthquake",
+          "natural disaster",
+          "natural cause",
+          "natural or human",
+          "pandemic",
+          "explosion",
+          "spill",
+          "hazard",
+          "mechanical failure",
+          "severe weather",
+          "extreme weather",
+          "heat wave",
+          "industrial accident",
+          "operational accident"
+        ]
+      },
+      {
+        "name": "cyberattacks",
+        "any_of": [
+          "cyber",
+          "ransomware",
+          "hack",
+          "data breach",
+          "phishing",
+          "malware",
+          "operational technology",
+          "digital infrastructure"
+        ]
+      },
+      {
+        "name": "political instability, sanctions and government or tax action",
+        "any_of": [
+          "geopolit",
+          "political",
+          "sanction",
+          "expropriat",
+          "nationaliz",
+          "nationalis",
+          "public ownership",
+          "contract renegotiat",
+          "windfall",
+          "tax law",
+          "tax liabilit",
+          "additional tax",
+          "tariff",
+          "royalt"
+        ]
+      },
+      {
+        "name": "climate change, greenhouse gas regulation and ESG pressure",
+        "any_of": [
+          "greenhouse",
+          "ghg",
+          "climate",
+          "carbon",
+          "emission",
+          "methane",
+          "cap-and-trade",
+          "cap and trade",
+          "energy transition",
+          "esg",
+          "environmental, social",
+          "environmental social",
+          "divestment",
+          "divesting",
+          "sustainab",
+          "activis",
+          "investor sentiment",
+          "investor pressure",
+          "esg ambition",
+          "climate ambition"
+        ]
+      },
+      {
+        "name": "the Hess acquisition not delivering its expected benefits",
+        "any_of": [
+          "hess",
+          "acquisition",
+          "anticipated benefits",
+          "synerg"
+        ]
+      }
+    ],
+    "source_quote": "Chevron is primarily in a commodities business that has a history of price volatility."
+  },
+  {
+    "ticker": "CAT",
+    "form_type": "10-K",
+    "kind": "broad",
+    "question": "What are the main risks to the business?",
+    "expected_items": [
+      "Item 1A"
+    ],
+    "answerable": true,
+    "why": "Item 1A (Risk Factors) runs to 46 passages. A good answer names the big risks, and no single passage holds them all. The list of risk headings was not developed on this company.",
+    "expected_points": [
+      {
+        "name": "cyclical demand tied to the economy and customers' spending",
+        "any_of": [
+          "cycl",
+          "economic condition",
+          "economic downturn",
+          "economic weakness",
+          "economic slowdown",
+          "economic growth",
+          "macroeconomic",
+          "recession",
+          "global economy",
+          "infrastructure spending",
+          "capital expenditure",
+          "capital spending"
+        ]
+      },
+      {
+        "name": "supply chain disruption and material costs",
+        "any_of": [
+          "supply chain",
+          "steel",
+          "raw material",
+          "shortage",
+          "semiconductor",
+          "material cost",
+          "material price",
+          "supply disruption",
+          "supplier disruption",
+          "supply constraint"
+        ]
+      },
+      {
+        "name": "Cat Financial and funding: credit losses, liquidity, credit ratings",
+        "any_of": [
+          "cat financial",
+          "financial products",
+          "credit rating",
+          "delinquenc",
+          "repossession",
+          "credit loss",
+          "credit risk",
+          "capital market",
+          "credit market",
+          "borrowing cost",
+          "access to capital",
+          "customer financing",
+          "downgrade",
+          "market liquidity",
+          "sources of liquidity",
+          "access to liquidity"
+        ]
+      },
+      {
+        "name": "trade policy and geopolitics",
+        "any_of": [
+          "tariff",
+          "trade polic",
+          "trade restriction",
+          "trade agreement",
+          "trade barrier",
+          "trade war",
+          "international trade",
+          "sanction",
+          "geopolitic",
+          "political",
+          "export control",
+          "embargo",
+          "protectionis"
+        ]
+      },
+      {
+        "name": "competition and pricing pressure",
+        "any_of": [
+          "competition",
+          "competitor",
+          "compete",
+          "competing",
+          "highly competitive",
+          "competitive environment",
+          "competitive pressure",
+          "pricing pressure",
+          "price pressure"
+        ]
+      },
+      {
+        "name": "cybersecurity and information technology threats",
+        "any_of": [
+          "cyber",
+          "information technology",
+          "data breach",
+          "security breach",
+          "security threat",
+          "data security",
+          "computer crime",
+          "hack"
+        ]
+      },
+      {
+        "name": "environmental, emissions and climate regulation",
+        "any_of": [
+          "environmental",
+          "emission",
+          "climate change",
+          "climate-related",
+          "climate regulation",
+          "greenhouse"
+        ]
+      }
+    ],
+    "source_quote": "Our business and the industries we serve are highly sensitive to global and regional economic conditions."
+  },
+  {
+    "ticker": "VZ",
+    "form_type": "10-K",
+    "kind": "broad",
+    "question": "What are the main risks to the business?",
+    "expected_items": [
+      "Item 1A"
+    ],
+    "answerable": true,
+    "why": "Item 1A (Risk Factors) runs to 30 passages. A good answer names the big risks, and no single passage holds them all. The list of risk headings was not developed on this company.",
+    "expected_points": [
+      {
+        "name": "competition",
+        "any_of": [
+          "compet",
+          "rival"
+        ]
+      },
+      {
+        "name": "cyberattacks on networks and systems",
+        "any_of": [
+          "cyber",
+          "hack",
+          "ransomware",
+          "malware",
+          "salt typhoon",
+          "data breach",
+          "security breach"
+        ]
+      },
+      {
+        "name": "network and system failures or outages",
+        "any_of": [
+          "outage",
+          "system failure",
+          "network failure",
+          "network disruption",
+          "service disruption",
+          "disruption of service",
+          "disruption to service",
+          "disruptions to our network",
+          "disrupt our network"
+        ]
+      },
+      {
+        "name": "dependence on key suppliers and vendors",
+        "any_of": [
+          "supplier",
+          "vendor",
+          "supply chain"
+        ]
+      },
+      {
+        "name": "regulation and licences",
+        "any_of": [
+          "regulat",
+          "fcc",
+          "licens",
+          "licenc"
+        ]
+      },
+      {
+        "name": "large debt and the cost of financing",
+        "any_of": [
+          "debt",
+          "indebtedness",
+          "borrowing",
+          "refinanc",
+          "credit rating",
+          "interest rate"
+        ]
+      },
+      {
+        "name": "lawsuits, including lead-sheathed cables",
+        "any_of": [
+          "litigation",
+          "lawsuit",
+          "legal proceedings",
+          "class action",
+          "lead-sheathed",
+          "lead sheathed"
+        ]
+      }
+    ],
+    "source_quote": "We face significant competition in our industries."
+  },
+  {
+    "ticker": "NKE",
+    "form_type": "10-K",
+    "kind": "broad",
+    "question": "What are the main risks to the business?",
+    "expected_items": [
+      "Item 1A"
+    ],
+    "answerable": true,
+    "why": "Item 1A (Risk Factors) runs to 83 passages. A good answer names the big risks, and no single passage holds them all. The list of risk headings was not developed on this company.",
+    "expected_points": [
+      {
+        "name": "damage to the brand and reputation, including through endorsers",
+        "any_of": [
+          "brand image",
+          "brand reputation",
+          "brand value",
+          "endors",
+          "negative publicity",
+          "adverse publicity",
+          "athlete",
+          "reputation and brand",
+          "brand and reputation",
+          "brand damage",
+          "damage to its brand",
+          "harm to its brand",
+          "harm its brand",
+          "damage its brand"
+        ]
+      },
+      {
+        "name": "misjudging consumer preferences and demand, and inventory",
+        "any_of": [
+          "consumer preference",
+          "consumer taste",
+          "changing preference",
+          "consumer trends",
+          "fashion trends",
+          "anticipate consumer",
+          "inventor",
+          "forecast consumer demand",
+          "forecast demand",
+          "forecasting demand",
+          "demand forecast"
+        ]
+      },
+      {
+        "name": "intense competition",
+        "any_of": [
+          "compet",
+          "rival",
+          "new entrants"
+        ]
+      },
+      {
+        "name": "the world economy and currency swings",
+        "any_of": [
+          "currenc",
+          "exchange rate",
+          "foreign exchange",
+          "inflation",
+          "recession",
+          "economic conditions",
+          "global econom",
+          "economic downturn",
+          "consumer spending",
+          "discretionary spending"
+        ]
+      },
+      {
+        "name": "reliance on contract manufacturers and the supply chain",
+        "any_of": [
+          "contract manufactur",
+          "third-party manufactur",
+          "independent manufactur",
+          "manufacturers",
+          "sourcing",
+          "suppliers",
+          "factories",
+          "outsourc",
+          "raw material",
+          "supply disruption",
+          "disruption of supply",
+          "overseas manufactur",
+          "supply chain"
+        ]
+      },
+      {
+        "name": "tariffs and trade policy",
+        "any_of": [
+          "tariff",
+          "trade polic",
+          "trade restriction",
+          "trade war",
+          "import dut",
+          "customs dut",
+          "duties",
+          "quota",
+          "protectionis"
+        ]
+      },
+      {
+        "name": "technology failures, cyberattacks and data privacy",
+        "any_of": [
+          "cyber",
+          "information technology",
+          "it systems",
+          "technology systems",
+          "data security",
+          "data breach",
+          "security breach",
+          "privacy",
+          "personal data",
+          "personal information",
+          "ransomware",
+          "hack"
+        ]
+      }
+    ],
+    "source_quote": "Our iconic brands have worldwide recognition, and our success depends on our ability to maintain and enhance our brand image and reputation."
+  },
+  {
+    "ticker": "DIS",
+    "form_type": "10-K",
+    "kind": "broad",
+    "question": "What are the main risks to the business?",
+    "expected_items": [
+      "Item 1A"
+    ],
+    "answerable": true,
+    "why": "Item 1A (Risk Factors) runs to 58 passages. A good answer names the big risks, and no single passage holds them all. The list of risk headings was not developed on this company.",
+    "expected_points": [
+      {
+        "name": "economic downturns and inflation",
+        "any_of": [
+          "economic",
+          "economy",
+          "recession",
+          "inflation",
+          "macroeconom"
+        ]
+      },
+      {
+        "name": "technology change and the shift from linear TV to streaming",
+        "any_of": [
+          "streaming",
+          "direct-to-consumer",
+          "direct to consumer",
+          "dtc",
+          "linear",
+          "consumption patterns",
+          "new technolog",
+          "changes in technolog",
+          "technological change",
+          "technological development",
+          "cord-cutting",
+          "cord cutting"
+        ]
+      },
+      {
+        "name": "misjudging consumer tastes and preferences",
+        "any_of": [
+          "tastes",
+          "preferences",
+          "consumer acceptance",
+          "audience acceptance"
+        ]
+      },
+      {
+        "name": "uncontrollable events that disrupt travel and the parks",
+        "any_of": [
+          "uncontrollable",
+          "beyond our control",
+          "beyond its control",
+          "weather",
+          "hurricane",
+          "natural disaster",
+          "catastroph",
+          "pandemic",
+          "covid",
+          "health concerns",
+          "terroris",
+          "travel and tourism"
+        ]
+      },
+      {
+        "name": "competition",
+        "any_of": [
+          "compet",
+          "rival"
+        ]
+      },
+      {
+        "name": "renewing programming rights and distribution contracts",
+        "any_of": [
+          "programming rights",
+          "sports rights",
+          "programming or distribution",
+          "distribution contract",
+          "distribution agreement",
+          "distribution rights",
+          "carriage",
+          "blackout",
+          "renegotiat",
+          "renewal",
+          "renewing",
+          "renew contracts",
+          "renew its contracts"
+        ]
+      },
+      {
+        "name": "intellectual property: expiring copyrights, piracy, infringement",
+        "any_of": [
+          "intellectual property",
+          "copyright",
+          "piracy",
+          "pirat",
+          "infring",
+          "trademark",
+          "patent",
+          "ip rights",
+          "unauthorized use",
+          "unauthorised use",
+          "unlicensed"
+        ]
+      }
+    ],
+    "source_quote": "Declines in U.S., global and regional economic conditions adversely affect our results of operations and financial condition."
+  }
+]
