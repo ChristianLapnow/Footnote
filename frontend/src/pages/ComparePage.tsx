@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { compareRiskFactors, errorMessage, getCompany } from '../api'
+import { ReportOptions } from '../components/ReportOptions'
+import { annualReports, idFrom, yearOf } from '../reports'
 import type {
   ComparedReport,
   ComparedRisk,
@@ -68,24 +70,6 @@ function sizeOf(risk: ComparedRisk, olderYear: string, newerYear: string): strin
 const CUT_AT = 600
 // A risk only a little over the limit is shown whole: hiding one more line helps nobody.
 const CUT_SLACK = 100
-
-/** The fiscal year a report covers: the year its period ended, or failing that the year it was filed. */
-function yearOf(report: { period_end: string | null; filing_date: string }): string {
-  return (report.period_end ?? report.filing_date).slice(0, 4)
-}
-
-/** The company's annual reports, newest first. Quarterly reports carry no full Risk Factors. */
-function annualReports(company: Company): Filing[] {
-  return company.filings
-    .filter((filing) => filing.form_type === '10-K')
-    .sort((a, b) => (b.period_end ?? b.filing_date).localeCompare(a.period_end ?? a.filing_date))
-}
-
-/** A report id from the address, or null when the address has none that makes sense. */
-function idFrom(value: string | null): number | null {
-  const id = Number(value)
-  return value !== null && Number.isInteger(id) && id > 0 ? id : null
-}
 
 /** What came back for one request, tagged with the request it answers. */
 interface Outcome {
@@ -318,14 +302,6 @@ export function ComparePage() {
       )}
     </section>
   )
-}
-
-function ReportOptions({ reports }: { reports: Filing[] }) {
-  return reports.map((report) => (
-    <option key={report.id} value={report.id}>
-      {yearOf(report)} annual report{report.status === 'ready' ? '' : ' (not processed yet)'}
-    </option>
-  ))
 }
 
 /** What the comparison found: the counts, the filters, and the risks one under another. */
