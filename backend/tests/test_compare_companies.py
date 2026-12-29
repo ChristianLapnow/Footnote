@@ -2,6 +2,8 @@
 
 import time
 
+import pytest
+
 from app.compare import Line, Risk
 from app.compare_companies import (
     MIN_SHARED_SCORE,
@@ -142,6 +144,79 @@ def test_three_risks_that_the_other_company_puts_in_one_are_all_shared_with_it()
     assert headings(compared.only_second) == [FASHION[0], DROUGHT[0]]
 
 
+def test_a_risk_takes_its_second_choice_when_its_first_has_a_better_partner() -> None:
+    # Like CYBER_A, this one is most like CYBER_B. But CYBER_A is more like it still, and
+    # there is another risk about state laws and regulators.
+    privacy: Written = (
+        "Privacy laws are becoming stricter.",
+        "Regulators can fine us when hackers steal the records of shoppers. The privacy laws of "
+        "each state differ. Lawsuits often follow a breach.",
+    )
+    opening_hours: Written = (
+        "State laws on opening hours differ.",
+        "Regulators visit our shops every month. Some states forbid us to open on Sundays. A shop "
+        "that breaks the laws must close.",
+    )
+
+    alone = compare_companies(section(privacy, PATENTS), section(CYBER_B, opening_hours))
+    assert pairs(alone)[0] == (privacy[0], CYBER_B[0])
+
+    compared = compare_companies(
+        section(CYBER_A, privacy, PATENTS), section(CYBER_B, opening_hours, FASHION, DROUGHT)
+    )
+    assert pairs(compared) == [(CYBER_A[0], CYBER_B[0]), (privacy[0], opening_hours[0])]
+
+
+def test_a_word_that_almost_every_risk_uses_does_not_pair_two_risks() -> None:
+    # No stop word, but every risk of these two shopkeepers except PATENTS is about stores.
+    fire: Written = (
+        "Fire could destroy one of our stores.",
+        "Many of our stores are built of wood. Sprinklers in older stores do not always work. An "
+        "insurer would pay only part of the damage.",
+    )
+    thieves: Written = (
+        "Thieves steal from our stores.",
+        "Gangs empty whole shelves. Guards in the stores may not chase them. Police arrive late.",
+    )
+    staff: Written = (
+        "Our stores depend on seasonal staff.",
+        "Every winter the stores hire thousands of students. Wages rise from year to year. Unions "
+        "want our stores to offer longer contracts.",
+    )
+    snow: Written = (
+        "Snow can keep our stores shut.",
+        "Blizzards block roads in January. The stores then lose their busiest weekend. Bread goes "
+        "stale.",
+    )
+
+    compared = compare_companies(section(fire, thieves, PATENTS), section(staff, snow))
+
+    assert compared.shared == []
+
+
+def test_two_risks_with_only_a_little_in_common_are_not_paired(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Both speak of trucks, diesel and months, but one fears its price and one a lack of drivers.
+    fuel: Written = (
+        "Diesel prices swing widely.",
+        "Our trucks burn diesel all day. A gallon can double in price within months. We buy no "
+        "hedges.",
+    )
+    drivers: Written = (
+        "Too few people want to drive trucks.",
+        "Young drivers prefer other work. Our trucks stand idle when a driver retires. Training "
+        "takes months and costs more than diesel.",
+    )
+    first, second = section(fuel, PATENTS, CYBER_A), section(drivers, FASHION, DROUGHT)
+
+    assert compare_companies(first, second).shared == []
+
+    # How close it is: 0.131, where 0.15 is needed. Only a lower threshold shows the score.
+    monkeypatch.setattr("app.compare_companies.MIN_SHARED_SCORE", 0.1)
+    assert [pair.score for pair in compare_companies(first, second).shared] == [0.131]
+
+
 def test_the_strongest_match_comes_first_and_no_match_is_under_the_threshold() -> None:
     compared = compare_companies(
         section(RATES_A, TARIFFS_A, CYBER_A, PATENTS), section(TARIFFS_B, CYBER_B, CYBER_A)
@@ -172,15 +247,31 @@ def test_figures_stock_words_and_single_letters_are_not_distinctive() -> None:
     assert distinctive_words("does two results") == []
 
 
+def test_two_letter_words_that_mean_something_in_a_filing_are_kept() -> None:
+    assert distinctive_words("AI rules of the EU and UK, and our IP") == [
+        "ai",
+        "rule",
+        "eu",
+        "uk",
+        "ip",
+    ]
+    # Other short words are what is left of "U.S." and "company's", or say nothing.
+    assert distinctive_words("U.S. company's go x") == []
+
+
 def test_a_word_counts_as_the_same_in_the_singular_and_the_plural() -> None:
     assert distinctive_words("tariffs breaches policies") == distinctive_words(
         "tariff breach policy"
     )
     assert distinctive_words("crises gases") == ["crisis", "gas"]
+    assert distinctive_words("viruses analyses indices") == ["virus", "analysis", "index"]
+    assert distinctive_words("cookies movies embargoes") == ["cookie", "movie", "embargo"]
     # Shares and bonds are not the same thing as being safe.
     assert distinctive_words("securities security") == ["securities", "security"]
     # Words that merely end in s are left whole.
     assert distinctive_words("virus gas crisis illness") == ["virus", "gas", "crisis", "illness"]
+    assert distinctive_words("news bias customs always") == ["news", "bias", "customs", "always"]
+    assert distinctive_words("biases bias texas") == ["bias", "bias", "texas"]
 
 
 def test_an_empty_section_shares_nothing() -> None:

@@ -29,16 +29,22 @@ from app.compare import (
 
 # Two risks are about the same thing when their score is at least this.
 #
-# Chosen by reading the matches (headings and shared words, and the texts of
-# the doubtful ones) in four pairs of annual reports: Abbott and AbbVie,
-# Mondelez and ADM, Microsoft and Nike, Chevron and Caterpillar. Of the 66
-# matches at 0.15 or more, one was plainly wrong (0.163: Microsoft's data
-# centers with Nike's factories, both short of labor and capacity) and a handful
-# share only part of their subject. Of the 39 between 0.12 and 0.15, about half
-# were wrong: at 0.148, Chevron's accounting estimates went with Caterpillar's
-# pension plan. The price is that the right half is missed too. At 0.125 both
-# Mondelez and ADM fear not finding skilled workers, and the page lists that as
-# two risks that only one of them describes.
+# Chosen by reading the matches in four pairs of annual reports: Abbott and AbbVie,
+# Mondelez and ADM, Microsoft and Nike, Chevron and Caterpillar. A match was judged by its
+# two headings and shared words, and by the opening of the texts where those did not settle
+# it. How many matches there are is counted by the program. Which of them are wrong is one
+# reader's judgement.
+#
+# At 0.15 there are 65 matches. One is plainly wrong (0.163: Microsoft's data centers with
+# Nike's factories, both short of labor), and more share only part of their subject. 0.12
+# was tried: about half of the 40 matches it lets in were wrong, such as Chevron's accounting
+# estimates with Caterpillar's pension plan (0.148). The price of 0.15 is that the right half
+# is missed: both Mondelez and ADM fear not finding skilled workers, at 0.125.
+#
+# Expect more mistakes on other companies. In three pairs that played no part in the choice
+# (Apple and Disney, United and Hyatt, Verizon and CME) another reader found 4 of 46 matches
+# wrong, against 2 of 66 in the four pairs above. That was before "AI" counted as a word.
+# Counting it removed one match from each group, among them one of those two.
 MIN_SHARED_SCORE = 0.15
 
 # How many of the words two risks share are shown to the reader.
@@ -65,14 +71,33 @@ STOCK_WORDS = (
 )
 STOP_WORDS = frozenset(f"{GRAMMAR_WORDS} {STOCK_WORDS}".split())
 
-# Plurals that the rules of _singular get wrong. "Securities" and "earnings" stay as they
-# are: the first is not the plural of the "security" in "data security".
+# The two-letter words that mean something in a filing. Any other is dropped.
+SHORT_WORDS = frozenset({"ai", "eu", "uk", "ip"})
+
+# Words that the rules of _singular get wrong: odd plurals, and words that only look like
+# one. "Securities" stays as it is: it is not the plural of the "security" in "data security".
+# Most were found by listing the words of the stored reports whose singular was no word.
 ODD_PLURALS = {
+    "analyses": "analysis",
+    "biases": "bias",
+    "cookies": "cookie",
     "crises": "crisis",
+    "embargoes": "embargo",
     "gases": "gas",
-    "securities": "securities",
+    "indices": "index",
+    "movies": "movie",
+    "tornadoes": "tornado",
+    "viruses": "virus",
+    "always": "always",
+    "asbestos": "asbestos",
+    "bias": "bias",
+    "customs": "customs",
     "earnings": "earnings",
+    "news": "news",
+    "overseas": "overseas",
+    "securities": "securities",
     "series": "series",
+    "texas": "texas",
 }
 
 
@@ -135,10 +160,16 @@ def _singular(word: str) -> str:
 def distinctive_words(text: str) -> list[str]:
     """The words of a risk that can tell it from another, in reading order.
 
-    Left out are figures, stop words, and the one or two letters that remain
-    of "U.S." and "company's".
+    Dropped are figures, stop words, and words of one or two letters, such as
+    what remains of "U.S." and "company's". Kept are four words of two letters,
+    those in SHORT_WORDS, but only as written without full stops: "U.K." is
+    read as two single letters.
     """
-    words = [word for word in normalised_words(text) if len(word) > 2 and word not in STOP_WORDS]
+    words = [
+        word
+        for word in normalised_words(text)
+        if (len(word) > 2 or word in SHORT_WORDS) and word not in STOP_WORDS
+    ]
     return [single for word in words if (single := _singular(word)) not in STOP_WORDS]
 
 
