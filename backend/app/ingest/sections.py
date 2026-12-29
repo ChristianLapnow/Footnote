@@ -54,7 +54,6 @@ TEN_K_TITLES = {
     "Item 16": "Form 10-K Summary",
 }
 
-
 # A 10-Q has two parts, and both have an Item 1, so the part is in the label.
 TEN_Q_TITLES = {
     "Part I, Item 1": "Financial Statements",
