@@ -32,8 +32,8 @@ from app.compare import (
 # Chosen by reading the matches in four pairs of annual reports: Abbott and AbbVie,
 # Mondelez and ADM, Microsoft and Nike, Chevron and Caterpillar. A match was judged by its
 # two headings and shared words, and by the opening of the texts where those did not settle
-# it. How many matches there are is counted by the program. Which of them are wrong is one
-# reader's judgement.
+# it. How many matches there are is counted by the program. Which of them are wrong was
+# judged by an AI model that read them, not by a person. Nobody has marked them by hand.
 #
 # At 0.15 there are 65 matches. One is plainly wrong (0.163: Microsoft's data centers with
 # Nike's factories, both short of labor), and more share only part of their subject. 0.12
@@ -42,9 +42,10 @@ from app.compare import (
 # is missed: both Mondelez and ADM fear not finding skilled workers, at 0.125.
 #
 # Expect more mistakes on other companies. In three pairs that played no part in the choice
-# (Apple and Disney, United and Hyatt, Verizon and CME) another reader found 4 of 46 matches
-# wrong, against 2 of 66 in the four pairs above. That was before "AI" counted as a word.
-# Counting it removed one match from each group, among them one of those two.
+# (Apple and Disney, United and Hyatt, Verizon and CME) a second reading of the same kind
+# found 4 of 46 matches wrong, against 2 of 66 in the four pairs above. That was before "AI"
+# counted as a word. Counting it removed one match from each group, among them one of those
+# two.
 MIN_SHARED_SCORE = 0.15
 
 # How many of the words two risks share are shown to the reader.
