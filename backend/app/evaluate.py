@@ -91,6 +91,8 @@ if TYPE_CHECKING:
     from app.schemas import AskOut
 
 QUESTIONS_FILE = Path(__file__).with_name("eval_questions.json")
+# The folder that holds the `app` package.
+BACKEND_FOLDER = Path(__file__).resolve().parent.parent
 
 SEED_HINT = "Run `python -m app.seed` first."
 UNEXPECTED = "the API answered in a form this script does not understand"
@@ -299,6 +301,8 @@ class Failed(Exception):
 
 def load_questions(path: Path = QUESTIONS_FILE) -> list[Question]:
     entries: list[dict[str, Any]] = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(entries, list):
+        raise TypeError("the file must hold a list of questions")
     return [
         Question(
             ticker=entry["ticker"],
@@ -728,12 +732,25 @@ def run_details(
         # Only an asker in this process knows its models. The site does not say which it runs.
         "embedding_model": getattr(asker, "embedding_model", None),
         "answer_model": getattr(asker, "answer_model", None),
-        "questions_file": str(questions_file),
+        "questions_file": _recorded_path(questions_file),
         "questions_sha256": hashlib.sha256(questions_file.read_bytes()).hexdigest(),
         # Whether answers were given the list of risk headings: "on", "off", or
         # None where this script cannot know, as for answers from the site.
         "risk_headings": _on_or_off(getattr(asker, "risk_headings", None)),
     }
+
+
+def _recorded_path(questions_file: Path) -> str:
+    """How a saved run names its questions file.
+
+    Saved runs are committed to a public repository, so a folder of the
+    machine that made the run must not be in one. A file inside the backend
+    folder is named by its path from there, and any other by its name alone.
+    """
+    in_full = questions_file.resolve()
+    if in_full.is_relative_to(BACKEND_FOLDER):
+        return in_full.relative_to(BACKEND_FOLDER).as_posix()
+    return in_full.name
 
 
 def _on_or_off(setting: object) -> str | None:

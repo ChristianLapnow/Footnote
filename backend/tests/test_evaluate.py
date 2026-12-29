@@ -1544,7 +1544,7 @@ def test_a_saved_run_records_the_commit_the_models_and_the_questions_it_used(
         "api_url": "http://localhost:8000",  # where the filings were looked up and searched
         "embedding_model": "bge-m3",
         "answer_model": "qwen3:8b",
-        "questions_file": str(QUESTIONS_FILE),
+        "questions_file": "app/eval_questions.json",
         "questions_sha256": hashlib.sha256(QUESTIONS_FILE.read_bytes()).hexdigest(),
         "risk_headings": None,  # this asker did not say
     }
@@ -1849,14 +1849,39 @@ def test_the_questions_can_come_from_another_file_which_the_run_records(tmp_path
     run = json.loads(saved_to.read_text(encoding="utf-8"))
     assert exit_code == 0
     assert [entry["ticker"] for entry in run["questions"]] == ["ZZZ"]
-    assert run["run"]["questions_file"] == str(questions)
+    assert run["run"]["questions_file"] == "other_questions.json"
     assert run["run"]["questions_sha256"] == hashlib.sha256(questions.read_bytes()).hexdigest()
 
 
-def test_a_run_of_the_usual_questions_records_their_file() -> None:
+# Saved runs are committed to a public repository, so no folder of the machine may be in one.
+
+
+@pytest.mark.parametrize("name", ["eval_questions.json", "eval_questions_unseen.json"])
+def test_a_questions_file_of_this_project_is_recorded_by_its_path_inside_the_backend(
+    name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from app.evaluate import run_details
 
-    assert run_details(None, None, "http://api.test", None)["questions_file"] == str(QUESTIONS_FILE)
+    in_full = QUESTIONS_FILE.with_name(name)
+    monkeypatch.chdir(QUESTIONS_FILE.parent)
+
+    # However the path was typed, the record is the same.
+    for path in (in_full, Path(name)):
+        details = run_details(None, None, "http://api.test", None, path)
+        assert details["questions_file"] == f"app/{name}"
+
+
+def test_a_questions_file_from_elsewhere_is_recorded_by_its_name_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.evaluate import run_details
+
+    in_full = a_questions_file(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    for path in (in_full, Path(in_full.name)):
+        details = run_details(None, None, "http://api.test", None, path)
+        assert details["questions_file"] == "other_questions.json"
 
 
 def test_the_switch_for_risk_headings_withholds_the_list_and_says_whether_there_was_one() -> None:
@@ -2143,3 +2168,26 @@ def test_a_questions_file_that_cannot_be_read_is_refused_in_plain_words(
         with pytest.raises(SystemExit):
             main(["--questions", str(path)])
         assert "questions could not be read" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "contents",
+    [
+        "[1, 2, 3]",  # numbers, not questions
+        '[{"ticker": "ZZZ"}]',  # a question without its other fields
+        "{}",  # not a list
+        "42",
+    ],
+)
+def test_a_questions_file_of_the_wrong_shape_is_refused_in_the_same_words(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], contents: str
+) -> None:
+    path = tmp_path / "wrong.json"
+    path.write_text(contents, encoding="utf-8")
+    api = FakeApi()
+
+    with pytest.raises(SystemExit):
+        main(["--questions", str(path)], transport=httpx2.MockTransport(api.handle))
+
+    assert "questions could not be read" in capsys.readouterr().err
+    assert api.requests == []
