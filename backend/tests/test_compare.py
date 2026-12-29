@@ -201,6 +201,54 @@ def test_the_introduction_and_the_headings_of_groups_are_not_risks() -> None:
     assert statuses(compare_risks(section(STEEL, RETAILERS, FACTORY), newer)) == ["unchanged"] * 3
 
 
+def test_a_short_heading_about_a_risk_is_not_the_title_of_a_group() -> None:
+    # Chevron writes its headings without a full stop, and one of them is this short.
+    heading = "Our business subjects the company to liability risks from litigation"
+
+    risks = split_into_risks(lines(INTRO, *STEEL, heading, FACTORY[1], *RETAILERS))
+
+    assert [risk.heading for risk in risks] == [STEEL[0], heading, RETAILERS[0]]
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "BUSINESS AND OPERATIONAL RISK FACTORS",
+        "Legal, Regulatory and ESG-related Risks",
+        "Risks related to our business",
+        "General Risk Factors",
+        "Legal and regulatory risks",
+        "Operational risks",
+        "General risk factors",
+        "Business and operational risks",
+        "Legal and regulatory risks:",
+    ],
+)
+def test_the_title_of_a_group_is_left_out_however_it_is_capitalised(title: str) -> None:
+    risks = split_into_risks(lines(INTRO, *STEEL, title, FACTORY[1], *RETAILERS))
+
+    assert [risk.heading for risk in risks] == [STEEL[0], RETAILERS[0]]
+    assert risks[0].text == "\n".join([*STEEL, FACTORY[1]])  # nor is it in the risk before it
+
+
+def test_a_label_inside_a_risk_is_not_a_risk_of_its_own() -> None:
+    # Microsoft opens the paragraphs of one long risk with labels in bold.
+    paragraphs = [*STEEL, "Trade:", TARIFFS[1], "AI:", CYBER[1]]
+
+    [risk] = split_into_risks(lines(INTRO, *paragraphs))
+
+    assert risk.heading == STEEL[0]
+    assert risk.text == "\n".join(paragraphs)
+
+
+def test_an_item_of_a_list_that_names_a_risk_stays_in_the_text() -> None:
+    item = "• greater risk of uncollectible accounts; and"
+
+    [risk] = split_into_risks(lines(INTRO, *STEEL, item))
+
+    assert risk.text.endswith(item)
+
+
 def test_a_short_sentence_closing_one_risk_is_not_the_heading_of_the_next() -> None:
     closing = "If that happened, our results would suffer."
 

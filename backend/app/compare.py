@@ -57,6 +57,14 @@ MOST_HEADING_SENTENCES = 2
 # A heading for a group of risks ("Risks Related to Our Business") is a short
 # title with no full stop.
 LONGEST_GROUP_HEADING_CHARS = 100
+# It opens with the word "risk" ("Risks Related to Our Business") or ends with
+# it ("Legal, Regulatory and ESG-related Risks", "General Risk Factors"). A
+# short line with the word in the middle is something else: the heading of one
+# risk ("Our business subjects us to liability risks from lawsuits") or an item
+# of a list. The known cost: a risk's own heading that is this short, has no
+# full stop and opens or ends with the word is taken for a title and left out.
+OPENS_WITH_RISK = re.compile(r"risks?\b", re.IGNORECASE)
+ENDS_WITH_RISK = re.compile(r"\brisks?(?: factors)?\W*$", re.IGNORECASE)
 
 # Fewer headings than this in either report means the section is not written
 # as headed risks, and the two are compared paragraph by paragraph.
@@ -248,7 +256,8 @@ def _is_short_title(text: str) -> bool:
 
 
 def _is_group_heading(text: str) -> bool:
-    return _is_short_title(text) and "risk" in text.lower()
+    names_risk = OPENS_WITH_RISK.match(text) or ENDS_WITH_RISK.search(text)
+    return _is_short_title(text) and names_risk is not None
 
 
 def split_into_risks(lines: Sequence[Line]) -> list[Risk]:
@@ -256,6 +265,8 @@ def split_into_risks(lines: Sequence[Line]) -> list[Risk]:
 
     The stored text has lost the bold type that marks a heading, so a heading
     is told by its wording: a short line that stands directly above body text.
+    (A bold heading printed at the start of its paragraph was given a line of
+    its own when the filing was stored, so it is found in the same way.)
 
     Often several short lines stand in a row above the body. The last of them
     that is a single sentence is taken as the heading, because that is what is
