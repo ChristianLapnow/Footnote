@@ -8,10 +8,10 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
-from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 
 from app.ai import EmbeddingNotConfigured
 from app.attempts import delete_old_attempts
+from app.body_limit import BodyLimit
 from app.config import get_settings
 from app.db import SessionLocal
 from app.ingest.pipeline import reset_interrupted_ingests
@@ -47,7 +47,7 @@ app = FastAPI(
 # A request is read into memory whole, so without a limit a few huge ones could stop the
 # server. The largest a reader sends is a question of 500 characters, about 6 KB at most.
 # This is added before CORS, which puts it inside: the web app may then read the refusal.
-app.add_middleware(RequestBodyLimitMiddleware, max_body_size=64 * 1024)
+app.add_middleware(BodyLimit, max_body_size=64 * 1024)
 
 # The web app is served from a different origin than the API, so browsers
 # block its requests unless the API explicitly allows that origin (CORS).

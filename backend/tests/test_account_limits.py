@@ -253,6 +253,19 @@ def test_a_busy_server_does_not_count_as_a_wrong_password(client: TestClient, db
     assert sign_in(client).status_code == 200
 
 
+def test_a_busy_server_does_not_forget_the_wrong_passwords_before_it(
+    client: TestClient, db: Session
+) -> None:
+    # Otherwise somebody guessing could keep the server busy on purpose and start again at zero.
+    new_user(client)
+    try_wrong_passwords(client, 3)
+
+    with all_places_taken():
+        assert sign_in(client).status_code == 503
+
+    assert wrong_passwords_counted(db) == 3
+
+
 def test_a_right_password_does_not_count_when_the_server_is_busy_after_it(
     client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:

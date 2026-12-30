@@ -880,8 +880,10 @@ request is checking its password, that request is refused: with 401 or 403, as i
 wrong, or with 409, which asks to try again, if the stored hash was made with older settings.
 
 An account request with a missing field gets 400. Every answer of these six carries
-`Cache-Control: no-store`, apart from the one for a body that is too large: every request that reads a
-body refuses more than 64 KB with 413.
+`Cache-Control: no-store`.
+
+A request that says it is larger than 64 KB is refused with 413 before anything is done, whatever it
+asks for. One that does not say its size is refused as soon as more than that has been read.
 
 ## The database
 
@@ -921,6 +923,7 @@ backend/
     passwords.py       which passwords are accepted, and how they are hashed
     sessions.py        sign-ins: tokens, their hashes, when they end
     attempts.py        the limits on wrong passwords and new accounts
+    body_limit.py      how large a request may be
     client_address.py  which network address a request comes from
     sec/               the EDGAR client and its request throttle
     ingest/            HTML -> paragraphs -> sections -> passages -> database
