@@ -880,12 +880,12 @@ request is checking its password, that request is refused: with 401 or 403, as i
 wrong, or with 409, which asks to try again, if the stored hash was made with older settings.
 
 An account request with a missing field gets 400. Every answer of these six carries
-`Cache-Control: no-store`, refusals too. Only an error the code did not expect, such as a database
-that cannot be reached, comes without it.
+`Cache-Control: no-store`, refusals too, which tells browsers not to keep a copy. Only an error the code
+did not expect, such as a database that cannot be reached, comes without it.
 
 A request that says it is larger than 64 KB is refused with 413 before anything is done, whatever it
-asks for. One that does not say its size is refused once more than that has been read. A request that
-needs no body, such as the one to process a filing, does not read any.
+asks for. One that does not say its size is refused once more than that has been read. For a request
+that needs no body, such as the one to process a filing, the server reads none, so it is not refused.
 
 ## The database
 
