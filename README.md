@@ -356,7 +356,7 @@ Docker Compose turns accounts on, so "Sign in" stands at the top right. Four set
 
 | Setting | What it does |
 | --- | --- |
-| `ACCOUNTS_ENABLED` | Whether readers can sign up and sign in. `true` with Docker Compose, `false` anywhere else |
+| `ACCOUNTS_ENABLED` | Whether readers can sign up and sign in. `true` with Docker Compose, `false` where nothing sets it |
 | `IP_HASH_KEY` | The secret under which usernames and network addresses are hashed when attempts are counted. Docker Compose fills in one that is only good enough for your own machine. Without a key accounts do not work |
 | `MAX_SIGNUPS_PER_DAY` | The most new accounts in any 24 hours, for the whole site. 20 unless set |
 | `BEHIND_PROXY` | `true` on a server behind a proxy, such as Azure. The visitor's address is then read from the last entry of the `X-Forwarded-For` header, the one the proxy wrote itself |
@@ -788,17 +788,20 @@ To deploy a newer version, merge it to `main`, wait for CI and run the same comm
 exists is kept; only the API's image and the web app's files are replaced.
 
 Accounts stay off on Azure. The script does not turn them on, because public sign-up should be a
-decision of its own. To turn them on, give the API a random secret and two settings:
+decision of its own. To turn them on, first deploy a version that has them. Then store a random
+secret, which this command makes in the running container on your machine:
 
 ```powershell
-az containerapp secret set --name footnote-api --resource-group footnote-rg --secrets ip-hash-key=a-long-random-text
+az containerapp secret set --name footnote-api --resource-group footnote-rg --secrets "ip-hash-key=$(docker compose exec -T api python -c 'import secrets; print(secrets.token_hex(32))')"
 ```
+
+And turn accounts on with it. The script has set `BEHIND_PROXY` already.
 
 ```powershell
 az containerapp update --name footnote-api --resource-group footnote-rg --set-env-vars ACCOUNTS_ENABLED=true IP_HASH_KEY=secretref:ip-hash-key
 ```
 
-This has not been tried on the live site.
+These two commands have not been tried on the live site.
 
 ### What the script does
 
@@ -853,7 +856,7 @@ az group delete --name footnote-rg
 
 | Request | What it does |
 | --- | --- |
-| `GET /health` | Reports whether the API and its database are up, and whether `accounts` are `on` or `off` |
+| `GET /health` | Reports whether the API and its database are up, and whether `accounts` are switched `on` or `off`. Switched on without `IP_HASH_KEY`, they still answer 503 |
 | `GET /companies` | Lists the companies that have a filing ready to read, for the home page to suggest |
 | `GET /companies/{ticker}` | Resolves a ticker to a company and lists its recent 10-K and 10-Q filings |
 | `POST /filings/{id}/ingest` | Starts downloading and processing a filing; returns at once |
@@ -864,18 +867,21 @@ az group delete --name footnote-rg
 | `GET /compare/risk-factors/companies?first={id}&second={id}` | Compares the Risk Factors of annual reports of two companies. Returns `shared` (pairs of risks, strongest match first, each with both texts, a `score` and the `shared_words`), `only_first` and `only_second`, a `summary` with the three counts, and for each company whether headings were found. The report given as `first` is answered as `first`. 404 for an unknown filing, 400 for the same report twice, for a report that is not an annual report or for two reports of one company, 409 when a report is not processed yet or has no Risk Factors section |
 | `GET /filings/{id}/search?q=...` | The passages of one filing closest in meaning to a question, closest first. `limit` sets how many (5 unless given, 20 at most). 503 where asking is turned off |
 | `POST /account` | Body `{"username": "...", "password": "..."}`. Makes an account and signs in to it. Returns the `username`, the `token` and `expires_at`. 400 with the reason when the name or the password is refused, 409 when the name is taken, 429 when the day's new accounts are used up |
-| `POST /session` | The same body and the same answer, for an account that exists. 401 for a wrong name or password, 429 after too many wrong ones, 503 when too many passwords are being checked at once |
+| `POST /session` | The same body and the same answer, for an account that exists. 401 for a wrong name or password, 429 after too many wrong ones |
 | `DELETE /session` | Signs out. Needs the token, like the three below |
 | `GET /account` | The `username` and `created_at` |
-| `POST /account/password` | Body `{"password": "...", "new_password": "..."}`. Changes the password and ends every other sign-in. 403 when the current password is wrong |
-| `POST /account/delete` | Body `{"password": "..."}`. Deletes the account. 403 when the password is wrong |
+| `POST /account/password` | Body `{"password": "...", "new_password": "..."}`. Changes the password and ends every other sign-in. 400 with the reason when the new password is refused, 403 when the current one is wrong, 429 after too many wrong ones |
+| `POST /account/delete` | Body `{"password": "..."}`. Deletes the account. 403 when the password is wrong, 429 after too many wrong ones |
 
 The token goes in a header: `Authorization: Bearer <token>`. Without a valid one, a request that needs
-it gets 401. The six account requests answer 503 where accounts are turned off, and every answer they
-give carries `Cache-Control: no-store`. In the rare case that two requests change the same account at
-the same moment, one of them can get 409, which asks to try again.
+it gets 401. The six account requests answer 503 where accounts are turned off, and the four that take
+a password also when too many passwords are being checked at once. If an account changes while a
+request is checking its password, that request is refused: with 401 or 403, as if the password were
+wrong, or with 409, which asks to try again, if the stored hash was made with older settings.
 
-A request of more than 64 KB is refused with 413, whatever it asks for.
+An account request with a missing field gets 400. Every answer of these six carries
+`Cache-Control: no-store`, apart from the one for a body that is too large: every request that reads a
+body refuses more than 64 KB with 413.
 
 ## The database
 
@@ -888,7 +894,7 @@ A request of more than 64 KB is refused with 413, whatever it asks for.
 | `questions` | A question a reader asked | `filing_id`, `text`, `asked_at` (what the daily limit counts) |
 | `users` | An account | `username` (in small letters), `password_hash` |
 | `sessions` | One sign-in | `user_id`, `token_hash`, `expires_at` |
-| `account_attempts` | A password that was tried, or an account that was made; kept for a day | `kind`, `name_hash`, `address_hash`, `at` |
+| `account_attempts` | A password that was tried and not found right, or an account that was made. Deleted after a day, at the next password check or server start | `kind`, `name_hash`, `address_hash`, `at` |
 
 The schema is created by the Alembic migrations in
 [backend/alembic/versions](backend/alembic/versions).
@@ -931,7 +937,7 @@ frontend/
     reports.ts         what the two comparison pages share about annual reports
     pages/             the home, company, filing, comparison, account and not-found pages
       CompareCompaniesPage.tsx  the comparison of two companies
-    components/        the search box, the reader, the question box, the page frame
+    components/        the search box, the reader, the question box, the account form, the page frame
 evaluation-results/    saved runs of the evaluation
   42-questions/        the 42 questions, before and after the fix for bold headings
   unseen-companies/    the test on unseen companies, as first published
@@ -1006,11 +1012,12 @@ env.example            every setting, explained
   one in a frame. It does not help against a harmful package that is built into the page itself, and
   the development page has no policy at all.
 - **Passwords have a length, not a recipe.** At least 15 characters, as NIST asks for where a password
-  is all there is, and no rules about capitals or symbols. It may not contain the username or the
-  site's name, or be on a short list of common ones.
-- **No more than two passwords are hashed at once.** Each takes 19 MiB of memory, the least OWASP
-  recommends, and the public server has 1 GB. Others wait up to ten seconds and are then told
-  that the server is busy. That does not count as a wrong password.
+  is all there is, at most 128, and no rules about capitals or symbols. It needs five different
+  characters, may not contain the username or the site's name, and may not be on a short list of
+  common ones.
+- **No more than two passwords are hashed at once.** Each takes 19 MiB of memory and two
+  passes, the minimum configuration OWASP names, and the public server has 1 GB. Others wait up to
+  ten seconds and are then told that the server is busy. That does not count as a wrong password.
 - **Accounts are off unless a server turns them on**, like answering, so that a deployment never
   opens public sign-up by accident.
 - **Demo data goes in through the API, not into the database.** The seed script is an ordinary
