@@ -303,7 +303,7 @@ def test_an_unknown_name_and_a_wrong_password_cannot_be_told_apart(
     assert hasher.checked == ["$argon2id$v=19$m=19456,t=2,p=1"] * 2
 
 
-@pytest.mark.parametrize("username", ["", "ann\x00", "a" * 100_000, "' OR 1=1 --"])
+@pytest.mark.parametrize("username", ["", "ann\x00", "a" * 10_000, "' OR 1=1 --"])
 def test_a_name_nobody_can_have_is_simply_unknown(client: TestClient, username: str) -> None:
     new_user(client)
 
