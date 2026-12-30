@@ -9,8 +9,8 @@ Management's Discussion and Analysis, and so on.
 are preloaded, for example `MCD`, `UAL` and `ABT`. The server sleeps while nobody is using it, so
 the first search can take up to a minute; the database is stopped between demos to save money, and
 the site cannot answer while it is. **The live demo has phase 1 only:** search and reading. Asking
-questions and both comparisons are in this repository but have not been deployed yet, so for now
-they run on your own machine.
+questions, both comparisons and accounts are in this repository but have not been deployed yet, so
+for now they run on your own machine.
 
 The goal is to answer plain-English questions about a filing and cite the exact passages each
 answer came from. The project is built in phases:
@@ -19,7 +19,7 @@ answer came from. The project is built in phases:
 | --- | --- | --- |
 | 1 | Search by ticker, download and store filings, read them by section | Done |
 | 2 | Ask a question about a filing and see the source passages highlighted; compare Risk Factors between years or companies | Done: a question gets a written answer that cites its passages, and Risk Factors can be compared between two years of one company or between two companies. A 42-question evaluation scores the search and the answers |
-| 3 | Accounts, a watchlist and question history | Planned |
+| 3 | Accounts, a watchlist and question history | Started: accounts are done. The watchlist and question history come next |
 
 Phase 1 stores an embedding (a vector that captures meaning) for every passage, so phase 2
 searches by meaning without processing the filings again. The first part of phase 2 is in place:
@@ -45,6 +45,10 @@ company and pick an annual report of each. The page lists the risks both describ
 and then the risks only one of them describes. This is done in code as well, with no language
 model.
 
+Phase 3 starts with accounts: a username and a password, no email address. An account does nothing
+more than let you sign in so far. It is there for the watchlist and the question history that come
+next. Reading, asking and comparing work without one, and will keep working without one.
+
 ## How it fits together
 
 ```mermaid
@@ -63,7 +67,7 @@ flowchart LR
 
     reader -->|loads the page| web
     reader -->|JSON over HTTP| api
-    api -->|companies, filings,<br/>sections, passages| db
+    api -->|companies, filings, sections,<br/>passages, accounts| db
     api -->|throttled requests,<br/>each filing fetched once| sec
     api -->|passages in,<br/>vectors out| embed
     api -->|question and six passages in,<br/>answer out| answer
@@ -217,6 +221,36 @@ wrong matches below are a model's judgement that nobody has checked:
 - The figure to set beside 4 of 46 is 2 of 66, not 1 of 65. That is what the second reading found
   wrong in the first four pairs before `AI` counted. Adding it removed one of those two matches.
 
+### What happens when a reader signs in
+
+```mermaid
+flowchart LR
+    form["Username and<br/>password"] --> limit["Attempt counted,<br/>or refused<br/>attempts.py"]
+    limit --> check["Password checked<br/>against its hash<br/>passwords.py"]
+    check --> token["Random token made,<br/>its hash stored<br/>sessions.py"]
+    token --> tab["Token kept by<br/>this browser tab<br/>account.ts"]
+```
+
+1. **Count.** Before the password is looked at, the attempt is written down. From one network
+   address, ten wrong passwords for one name or fifty for any names are allowed in 15 minutes. After
+   that the answer is "Too many wrong passwords", also for the right one. Somebody else's wrong
+   passwords, from another address, never lock a reader out, and whoever is signed in stays signed in.
+2. **Check.** The stored value is an Argon2id hash: it is slow to compute on purpose and cannot be
+   turned back into the password. An unknown name gets the same answer as a wrong password, after the
+   same amount of work, so signing in does not tell who has an account.
+3. **Token.** The API answers with 32 random bytes as text. The database keeps only a hash of it, so
+   somebody who read the table could not sign in with what is there. It is valid for 24 hours, and
+   using the site does not make that longer.
+4. **Use.** The page keeps the token in the tab's `sessionStorage` and sends it in an
+   `Authorization` header, only with requests about the account. Reading, asking and comparing are
+   sent without it. When a page is loaded, it asks the API once whether the sign-in still counts, and
+   forgets it if not.
+
+Signing out deletes the stored hash. Changing the password ends every other sign-in of the account.
+Deleting the account asks for the password and removes the username, the password's hash, every
+sign-in and the attempts counted for that name. Questions asked on the site are not linked to an
+account yet, so deleting one does not remove them.
+
 ### What happens when a filing is opened for the first time
 
 ```mermaid
@@ -245,9 +279,9 @@ reason and a button to try again.
 ## Run it on your machine
 
 You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) and
-[Ollama](https://ollama.com/download), which runs the two models on your own machine. There is no
-account to create and nothing to pay. A graphics card with 8 GB of memory answers a question in
-seconds; without one it still works, slowly.
+[Ollama](https://ollama.com/download), which runs the two models on your own machine. No account
+with any service is needed, and nothing has to be paid. A graphics card with 8 GB of memory answers
+a question in seconds; without one it still works, slowly.
 
 Install Ollama, then download the models once (6.4 GB together):
 
@@ -315,6 +349,17 @@ At most 100 questions are answered in any 24 hours (`MAX_QUESTIONS_PER_DAY`), co
 visitors.
 
 Every setting is described in [env.example](env.example).
+
+### Accounts on your machine
+
+Docker Compose turns accounts on, so "Sign in" stands at the top right. Four settings are about them:
+
+| Setting | What it does |
+| --- | --- |
+| `ACCOUNTS_ENABLED` | Whether readers can sign up and sign in. `true` with Docker Compose, `false` anywhere else |
+| `IP_HASH_KEY` | The secret under which usernames and network addresses are hashed when attempts are counted. Docker Compose fills in one that is only good enough for your own machine. Without a key accounts do not work |
+| `MAX_SIGNUPS_PER_DAY` | The most new accounts in any 24 hours, for the whole site. 20 unless set |
+| `BEHIND_PROXY` | `true` on a server behind a proxy, such as Azure. The visitor's address is then read from the last entry of the `X-Forwarded-For` header, the one the proxy wrote itself |
 
 ### Demo data
 
@@ -742,6 +787,19 @@ its own, which usually do not overlap. A storage account works in every region.
 To deploy a newer version, merge it to `main`, wait for CI and run the same command. What already
 exists is kept; only the API's image and the web app's files are replaced.
 
+Accounts stay off on Azure. The script does not turn them on, because public sign-up should be a
+decision of its own. To turn them on, give the API a random secret and two settings:
+
+```powershell
+az containerapp secret set --name footnote-api --resource-group footnote-rg --secrets ip-hash-key=a-long-random-text
+```
+
+```powershell
+az containerapp update --name footnote-api --resource-group footnote-rg --set-env-vars ACCOUNTS_ENABLED=true IP_HASH_KEY=secretref:ip-hash-key
+```
+
+This has not been tried on the live site.
+
 ### What the script does
 
 1. Reads which regions the subscription allows and uses the first, unless `-Location` names one.
@@ -795,7 +853,7 @@ az group delete --name footnote-rg
 
 | Request | What it does |
 | --- | --- |
-| `GET /health` | Reports whether the API and its database are up |
+| `GET /health` | Reports whether the API and its database are up, and whether `accounts` are `on` or `off` |
 | `GET /companies` | Lists the companies that have a filing ready to read, for the home page to suggest |
 | `GET /companies/{ticker}` | Resolves a ticker to a company and lists its recent 10-K and 10-Q filings |
 | `POST /filings/{id}/ingest` | Starts downloading and processing a filing; returns at once |
@@ -805,6 +863,19 @@ az group delete --name footnote-rg
 | `GET /compare/risk-factors?older={id}&newer={id}` | Compares the Risk Factors of two annual reports of one company. Returns the risks as `added`, `removed`, `changed`, `minor` or `unchanged`, biggest change first, each with both texts, the word-by-word changes and the share of wording that changed. The two ids may come in either order. 404 for an unknown filing, 400 for the same report twice or for reports that are not two annual reports of one company, 409 when a report is not processed yet or has no Risk Factors section |
 | `GET /compare/risk-factors/companies?first={id}&second={id}` | Compares the Risk Factors of annual reports of two companies. Returns `shared` (pairs of risks, strongest match first, each with both texts, a `score` and the `shared_words`), `only_first` and `only_second`, a `summary` with the three counts, and for each company whether headings were found. The report given as `first` is answered as `first`. 404 for an unknown filing, 400 for the same report twice, for a report that is not an annual report or for two reports of one company, 409 when a report is not processed yet or has no Risk Factors section |
 | `GET /filings/{id}/search?q=...` | The passages of one filing closest in meaning to a question, closest first. `limit` sets how many (5 unless given, 20 at most). 503 where asking is turned off |
+| `POST /account` | Body `{"username": "...", "password": "..."}`. Makes an account and signs in to it. Returns the `username`, the `token` and `expires_at`. 400 with the reason when the name or the password is refused, 409 when the name is taken, 429 when the day's new accounts are used up |
+| `POST /session` | The same body and the same answer, for an account that exists. 401 for a wrong name or password, 429 after too many wrong ones, 503 when too many passwords are being checked at once |
+| `DELETE /session` | Signs out. Needs the token, like the three below |
+| `GET /account` | The `username` and `created_at` |
+| `POST /account/password` | Body `{"password": "...", "new_password": "..."}`. Changes the password and ends every other sign-in. 403 when the current password is wrong |
+| `POST /account/delete` | Body `{"password": "..."}`. Deletes the account. 403 when the password is wrong |
+
+The token goes in a header: `Authorization: Bearer <token>`. Without a valid one, a request that needs
+it gets 401. The six account requests answer 503 where accounts are turned off, and every answer they
+give carries `Cache-Control: no-store`. In the rare case that two requests change the same account at
+the same moment, one of them can get 409, which asks to try again.
+
+A request of more than 64 KB is refused with 413, whatever it asks for.
 
 ## The database
 
@@ -815,6 +886,9 @@ az group delete --name footnote-rg
 | `sections` | One part of a filing | `item` ("Item 1A"), `title`, `position` |
 | `passages` | A few paragraphs of a section | `text`, `embedding vector(1024)`, `embedding_model` |
 | `questions` | A question a reader asked | `filing_id`, `text`, `asked_at` (what the daily limit counts) |
+| `users` | An account | `username` (in small letters), `password_hash` |
+| `sessions` | One sign-in | `user_id`, `token_hash`, `expires_at` |
+| `account_attempts` | A password that was tried, or an account that was made; kept for a day | `kind`, `name_hash`, `address_hash`, `at` |
 
 The schema is created by the Alembic migrations in
 [backend/alembic/versions](backend/alembic/versions).
@@ -826,7 +900,7 @@ backend/
   app/
     main.py            the FastAPI app: routes, CORS, error handling
     config.py          settings, read from environment variables
-    models.py          the five database tables
+    models.py          the eight database tables
     companies.py       ticker -> company -> list of filings
     ai.py              the one interface to embedding providers
     retrieval.py       the passages of a filing closest to a question
@@ -838,6 +912,10 @@ backend/
     evaluate.py        scores the search and the answers on 42 questions
     seed.py            preloads the demo companies through the API
     reprocess.py       splits stored filings again after the splitting code changes
+    passwords.py       which passwords are accepted, and how they are hashed
+    sessions.py        sign-ins: tokens, their hashes, when they end
+    attempts.py        the limits on wrong passwords and new accounts
+    client_address.py  which network address a request comes from
     sec/               the EDGAR client and its request throttle
     ingest/            HTML -> paragraphs -> sections -> passages -> database
     routes/            one file per group of endpoints
@@ -847,10 +925,11 @@ backend/
 frontend/
   src/
     api.ts             every call to the backend
+    account.ts         who is signed in on this tab, and the token
     format.ts          dates and labels as shown on the page
     blocks.ts          turns stored lines back into paragraphs, headings and tables
     reports.ts         what the two comparison pages share about annual reports
-    pages/             the home, company, filing, comparison and not-found pages
+    pages/             the home, company, filing, comparison, account and not-found pages
       CompareCompaniesPage.tsx  the comparison of two companies
     components/        the search box, the reader, the question box, the page frame
 evaluation-results/    saved runs of the evaluation
@@ -913,6 +992,27 @@ env.example            every setting, explained
   take turns at the counter (a PostgreSQL advisory lock), so the cap cannot be slipped past.
 - **A daily cap on new filings** (`MAX_INGESTS_PER_DAY`) keeps a public deployment from being
   used to hammer the SEC or run up an embedding bill.
+- **A token in the tab, not a cookie.** The page and the API are deployed on two different sites. A
+  cookie set by the API would be a third-party cookie there, and browsers block those by default or
+  let readers block them. So the page keeps a token and sends it itself. That has one advantage: a
+  browser never adds the token to a request by itself, so another site cannot make a signed-in
+  reader's browser change anything (CSRF). It also has a real weakness: a script that got into the page could
+  read the token and use it for up to 24 hours. An `HttpOnly` cookie cannot be read by a script. The
+  better fix in the long run is to serve the page and the API from one address and to use such a cookie.
+- **The built page only runs its own scripts.** Because of that weakness, the production build
+  carries a content security policy: scripts, styles and fonts only from the site itself, no scripts
+  written into the page, and requests only to the API. A storage account cannot send the policy as a
+  header, so it is a tag in the page. In that form it cannot forbid other sites to show this
+  one in a frame. It does not help against a harmful package that is built into the page itself, and
+  the development page has no policy at all.
+- **Passwords have a length, not a recipe.** At least 15 characters, as NIST asks for where a password
+  is all there is, and no rules about capitals or symbols. It may not contain the username or the
+  site's name, or be on a short list of common ones.
+- **No more than two passwords are hashed at once.** Each takes 19 MiB of memory, the least OWASP
+  recommends, and the public server has 1 GB. Others wait up to ten seconds and are then told
+  that the server is busy. That does not count as a wrong password.
+- **Accounts are off unless a server turns them on**, like answering, so that a deployment never
+  opens public sign-up by accident.
 - **Demo data goes in through the API, not into the database.** The seed script is an ordinary
   client, so seeded filings are processed exactly like a visitor's. The live database could not
   be reached from a laptop anyway: it accepts connections only from inside Azure, and its
@@ -1006,6 +1106,28 @@ env.example            every setting, explained
 - A line printed at the top of every page, such as the company's name, stays in the text.
 - Ingest runs inside the API process. If the server restarts mid-ingest, the filing is marked
   `failed` and can be retried.
+
+### Accounts
+
+- **A forgotten password cannot be reset.** No email address is asked for, so there is no way to prove
+  whose account it is. The account is lost, and the page says so before it is made.
+- Signing in lasts for one tab and at most 24 hours. A new tab usually starts signed out. A tab that was
+  signed out from elsewhere, by a changed password for one, shows the name until it is reloaded or
+  asks for something private.
+- Many sign-ins at the same moment slow the whole site down, because each one waiting for its turn
+  occupies the server. With 150 at once on half a processor, which is what the public server has,
+  every sign-in was answered, but other requests took up to 8 seconds.
+- **A script can use up the new accounts of a day.** There are 20 for the whole site, with no puzzle to
+  solve and no limit per visitor. Whoever has an account can still sign in.
+- Signing up tells whether a name is taken. Signing in does not.
+- Wrong passwords are counted per network address. Many addresses together can try more, and people
+  who share one address, in an office for example, share its fifty tries. Ten wrong tries also block the
+  right password for that name, from that address, for 15 minutes.
+- The list of common passwords is short and was written by hand. It is not a list of leaked passwords.
+- There is no second step when signing in, and no list of the places where an account is signed in.
+- Which entry of `X-Forwarded-For` Azure writes was taken from its documentation, not tried on the live
+  server. If it were wrong, visitors would be counted under a wrong address.
+- A backup of the database still holds an account that was deleted after it was made.
 
 ### Financial tables are flattened to text
 
