@@ -1,12 +1,13 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
+import { MemoryRouter } from 'react-router'
 import { expect, test } from 'vitest'
 import { getSignIn, rememberSignIn } from '../account'
 import App, { AppRoutes } from '../App'
 import { ACCOUNTS_ON, ANN, ANNS_SESSION } from '../test/accounts'
 import { APPLE, READY_FILING, RISK_FACTORS } from '../test/data'
-import { jsonResponse, mockApi, renderApp, renderAt, requestsMade } from '../test/helpers'
+import { jsonResponse, mockApi, renderApp, requestsMade } from '../test/helpers'
 
 const PASSWORD = 'four unrelated plain words'
 
@@ -341,10 +342,12 @@ test('a device whose clock is days ahead is told so, instead of nothing happenin
 
 test('signing in also works in development, where React mounts every component twice', async () => {
   mockApi({ 'POST /session': ANNS_SESSION })
-  renderAt(
-    '/sign-in',
+  render(
+    // On the outside, as in main.tsx. Inside the router it would not mount anything twice.
     <StrictMode>
-      <AppRoutes />
+      <MemoryRouter initialEntries={['/sign-in']}>
+        <AppRoutes />
+      </MemoryRouter>
     </StrictMode>,
   )
 
