@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { rememberSignIn, useSignIn } from '../account'
+import { getSignIn, rememberSignIn, useSignIn } from '../account'
 import { errorMessage } from '../api'
 import type { NewSession } from '../types'
 import { Field, ShowPassword } from './Field'
@@ -17,6 +17,10 @@ interface AccountFormProps {
   send: (username: string, password: string) => Promise<NewSession>
   children: ReactNode // the line under the form, with the way to the other page
 }
+
+// How often a form was sent since the page was loaded. A slow server can answer the first
+// one after the second, and then the reader's last word counts, not the server's.
+let timesSent = 0
 
 /** The form that signing in and signing up share: a username, a password, and back to where you were. */
 export function AccountForm({
@@ -52,14 +56,24 @@ export function AccountForm({
     if (waiting) return // one press, one request, however slow the server is
     setWaiting(true)
     setError(null)
+    const mine = ++timesSent
     // Phones and password managers like to add a space after a name. In a password, a space counts.
     send(username.trim(), password)
       .then((session) => {
+        if (mine !== timesSent) return // the reader left and sent another one since
         rememberSignIn({
           username: session.username,
           token: session.token,
           expiresAt: session.expires_at,
         })
+        if (getSignIn() === null) {
+          // It is over already, so the clock here must be more than a day ahead of the server's.
+          setError(
+            'This worked, but the clock of this device looks wrong, so your sign-in already counts as over. Correct the clock, then sign in.',
+          )
+          setWaiting(false)
+          return
+        }
         // Somebody who has moved on meanwhile is signed in too, but stays where they are now.
         // `replace` takes this form out of the history, so Back does not lead to it.
         if (stillHere.current) navigate(pageBefore(state), { replace: true })

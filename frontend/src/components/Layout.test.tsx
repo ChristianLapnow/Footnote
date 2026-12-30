@@ -1,9 +1,9 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
-import { forgetSignIn, rememberSignIn } from '../account'
+import { forgetSignIn, getSignIn, rememberSignIn } from '../account'
 import { ACCOUNTS_ON, ANN } from '../test/accounts'
-import { mockApi, renderApp, requestsMade } from '../test/helpers'
+import { jsonResponse, mockApi, renderApp, requestsMade } from '../test/helpers'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -79,4 +79,30 @@ test('the health of the server is asked for once, also when the reader moves bet
 
   const checks = requestsMade(fetchMock).filter((request) => request === 'GET /health')
   expect(checks).toEqual(['GET /health'])
+})
+
+test('the name goes once the server says that the sign-in has ended', async () => {
+  mockApi({
+    'GET /health': ACCOUNTS_ON,
+    'GET /account': () => jsonResponse({ detail: 'Your sign-in has ended. Sign in again.' }, 401),
+  })
+  rememberSignIn(ANN)
+  renderApp('/')
+
+  expect(await header().findByRole('link', { name: 'Sign in' })).toBeInTheDocument()
+  expect(header().queryByRole('link', { name: 'ann' })).not.toBeInTheDocument()
+  expect(getSignIn()).toBeNull()
+})
+
+test('the name stays when the server cannot say whether the sign-in still counts', async () => {
+  const fetchMock = mockApi({
+    'GET /health': ACCOUNTS_ON,
+    'GET /account': () => jsonResponse({ detail: 'The server is busy.' }, 503),
+  })
+  rememberSignIn(ANN)
+  renderApp('/')
+
+  await waitFor(() => expect(requestsMade(fetchMock)).toContain('GET /account'))
+  await screen.findByText('Server ready')
+  expect(header().getByRole('link', { name: 'ann' })).toBeInTheDocument()
 })

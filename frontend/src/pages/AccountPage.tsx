@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { forgetSignIn, PASSWORD_HINT, SIGN_IN_ENDED, useSignIn } from '../account'
+import { forgetSignInWith, PASSWORD_HINT, SIGN_IN_ENDED, useSignIn } from '../account'
 import { changePassword, deleteAccount, errorMessage, getAccount, signOut } from '../api'
 import { Field, ShowPassword } from '../components/Field'
 
@@ -38,7 +38,10 @@ export function AccountPage() {
         <SignedIn
           username={signedIn.username}
           onSignOut={leave}
-          onDeleted={() => setGoodbye('Your account is deleted.')}
+          onDeleted={() => {
+            setGoodbye('Your account is deleted.')
+            forgetSignInWith(signedIn.token) // the server ended every sign-in with the account
+          }}
         />
       ) : (
         <>
@@ -196,10 +199,7 @@ function DeleteAccount({ username, onDeleted }: { username: string; onDeleted: (
     setWaiting(true)
     setError(null)
     deleteAccount(password)
-      .then(() => {
-        onDeleted()
-        forgetSignIn() // the server ended every sign-in with the account
-      })
+      .then(onDeleted)
       .catch((problem: unknown) => setError(errorMessage(problem)))
       .finally(() => setWaiting(false))
   }

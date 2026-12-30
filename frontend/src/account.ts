@@ -64,6 +64,11 @@ export function forgetSignIn(): void {
   tellListeners()
 }
 
+/** Forget the sign-in with this token. If the reader has signed in again since, that newer one stays. */
+export function forgetSignInWith(token: string): void {
+  if (current?.token === token) forgetSignIn()
+}
+
 /** `getSignIn` for components: they are drawn again when somebody signs in or out. */
 export function useSignIn(): SignIn | null {
   return useSyncExternalStore(subscribe, getSignIn)

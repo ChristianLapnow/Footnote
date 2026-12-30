@@ -1,11 +1,12 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { StrictMode } from 'react'
 import { expect, test } from 'vitest'
 import { getSignIn, rememberSignIn } from '../account'
-import App from '../App'
+import App, { AppRoutes } from '../App'
 import { ACCOUNTS_ON, ANN, ANNS_SESSION } from '../test/accounts'
 import { APPLE, READY_FILING, RISK_FACTORS } from '../test/data'
-import { jsonResponse, mockApi, renderApp, requestsMade } from '../test/helpers'
+import { jsonResponse, mockApi, renderApp, renderAt, requestsMade } from '../test/helpers'
 
 const PASSWORD = 'four unrelated plain words'
 
@@ -292,4 +293,62 @@ test('somebody already signed in is told so instead of getting a form', () => {
   expect(main.getByRole('link', { name: 'Your account' })).toHaveAttribute('href', '/account')
   expect(main.queryByRole('button')).not.toBeInTheDocument()
   expect(main.queryByLabelText('Password')).not.toBeInTheDocument()
+})
+
+test('a sign-in that the server has ended does not stand in the way of a new one', async () => {
+  mockApi({
+    'GET /health': ACCOUNTS_ON,
+    'GET /account': () => jsonResponse({ detail: 'Your sign-in has ended. Sign in again.' }, 401),
+  })
+  rememberSignIn(ANN)
+  renderApp('/sign-in')
+
+  expect(await screen.findByLabelText('Password')).toBeInTheDocument()
+  expect(screen.queryByText(/already signed in/)).not.toBeInTheDocument()
+})
+
+test.each([
+  ['in the order they were asked for', [0, 1]],
+  ['the other way round', [1, 0]],
+])('of two sign-ins on a slow server the last one counts, answered %s', async (_order, order) => {
+  const waiting: ((response: Response) => void)[] = []
+  mockApi({ 'POST /session': () => new Promise<Response>((resolve) => waiting.push(resolve)) })
+  const sessions = [ANNS_SESSION, { ...ANNS_SESSION, username: 'bob', token: 'token-of-bob' }]
+  for (const { username } of sessions) {
+    cleanup() // the reader leaves the form while the server is still busy with it
+    renderApp('/sign-in')
+    await signInAs(username)
+  }
+
+  for (const number of order) {
+    await act(async () => waiting[number](jsonResponse(sessions[number])))
+  }
+
+  expect(getSignIn()?.username).toBe('bob')
+})
+
+test('a device whose clock is days ahead is told so, instead of nothing happening', async () => {
+  mockApi({ 'POST /session': { ...ANNS_SESSION, expires_at: '2020-01-01T12:00:00Z' } })
+  renderApp('/sign-in')
+
+  await signInAs('ann')
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'This worked, but the clock of this device looks wrong, so your sign-in already counts as over. Correct the clock, then sign in.',
+  )
+  expect(screen.getByRole('button', { name: 'Sign in' })).not.toHaveAttribute('aria-disabled')
+})
+
+test('signing in also works in development, where React mounts every component twice', async () => {
+  mockApi({ 'POST /session': ANNS_SESSION })
+  renderAt(
+    '/sign-in',
+    <StrictMode>
+      <AppRoutes />
+    </StrictMode>,
+  )
+
+  await signInAs('ann')
+
+  expect(await screen.findByLabelText('Ticker')).toBeInTheDocument()
 })

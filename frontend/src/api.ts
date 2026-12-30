@@ -1,7 +1,7 @@
 // Every call to the backend goes through this file, so the rest of the app
 // never builds URLs or parses responses itself.
 
-import { forgetSignIn, getSignIn, SIGN_IN_ENDED } from './account'
+import { forgetSignIn, forgetSignInWith, getSignIn, SIGN_IN_ENDED } from './account'
 import type {
   Account,
   AskResponse,
@@ -144,9 +144,7 @@ async function privateRequest<T>(path: string, init?: RequestInit): Promise<T> {
     return await request<T>(path, { ...init, headers })
   } catch (error) {
     // 401 means this token no longer works, so the page must not go on claiming it does.
-    // The reader may have signed in again since; that newer sign-in stays.
-    const refused = error instanceof ApiError && error.status === 401
-    if (refused && getSignIn()?.token === current.token) forgetSignIn()
+    if (error instanceof ApiError && error.status === 401) forgetSignInWith(current.token)
     throw error
   }
 }

@@ -289,6 +289,24 @@ test('somebody who moves on while their account is being deleted is signed out a
   expect(screen.queryByRole('link', { name: 'ann' })).not.toBeInTheDocument()
 })
 
+test('a deletion that is answered late does not sign out somebody who signed in since', async () => {
+  let answer: (response: Response) => void = () => {}
+  mockAnnsApi({
+    'POST /account/delete': () =>
+      new Promise<Response>((resolve) => {
+        answer = resolve
+      }),
+  })
+  renderApp('/account')
+  await deleteWith('the old password')
+  const bob = { ...ANN, username: 'bob', token: 'token-of-bob' }
+  act(() => rememberSignIn(bob))
+
+  await act(async () => answer(noContent()))
+
+  expect(getSignIn()).toEqual(bob)
+})
+
 test('“Show password” shows both passwords of the form it is in', async () => {
   mockAnnsApi()
   renderApp('/account')

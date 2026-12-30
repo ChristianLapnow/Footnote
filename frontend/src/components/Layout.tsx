@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
-import { useSignIn } from '../account'
-import { getHealth } from '../api'
+import { getSignIn, useSignIn } from '../account'
+import { getAccount, getHealth } from '../api'
 import { ServerStatus, type Status } from './ServerStatus'
 
 /**
@@ -13,6 +13,10 @@ import { ServerStatus, type Status } from './ServerStatus'
  * shuts down when nobody is using it, and the first request starts it again.
  * Sending that request now means the server is usually awake by the time the
  * visitor has typed a ticker. The answer also says whether accounts are on.
+ *
+ * A name kept from before a reload may belong to a sign-in that has ended since,
+ * for example because the password was changed elsewhere. So the server is asked
+ * about it once, or the top of the page would go on showing it.
  */
 export function Layout() {
   const { pathname, search, state } = useLocation()
@@ -27,6 +31,8 @@ export function Layout() {
         if (ignore) return
         setStatus('ready')
         setAccountsOn(health.accounts === 'on')
+        // If the sign-in has ended, `getAccount` forgets it. Any other failure says nothing about it.
+        if (health.accounts === 'on' && getSignIn() !== null) getAccount().catch(() => {})
       })
       .catch(() => {
         if (!ignore) setStatus('unreachable')
