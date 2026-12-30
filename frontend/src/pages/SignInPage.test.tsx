@@ -7,7 +7,7 @@ import { getSignIn, rememberSignIn } from '../account'
 import App, { AppRoutes } from '../App'
 import { ACCOUNTS_ON, ANN, ANNS_SESSION } from '../test/accounts'
 import { APPLE, READY_FILING, RISK_FACTORS } from '../test/data'
-import { jsonResponse, mockApi, renderApp, requestsMade } from '../test/helpers'
+import { jsonResponse, mockApi, noContent, renderApp, requestsMade } from '../test/helpers'
 
 const PASSWORD = 'four unrelated plain words'
 
@@ -349,6 +349,38 @@ test.each([
   }
 
   expect(getSignIn()?.username).toBe('ann')
+})
+
+test.each([
+  ['signed out', 'Sign out', 'DELETE /session', null],
+  ['deleted the account', 'Delete account', 'POST /account/delete', null],
+  ['changed the password', 'Change password', 'POST /account/password', ANNS_SESSION.token],
+])('a sign-in answered after the reader %s no longer counts', async (_what, name, request, token) => {
+  const waiting: ((response: Response) => void)[] = []
+  const fetchMock = mockApi({
+    'POST /session': () => new Promise<Response>((resolve) => waiting.push(resolve)),
+    'DELETE /session': noContent,
+    'POST /account/delete': noContent,
+    'POST /account/password': noContent,
+    'GET /account': { username: 'ann', created_at: '2026-12-30T16:12:00Z' },
+  })
+  for (let sent = 0; sent < 2; sent++) {
+    cleanup() // the reader leaves the form while the server is still busy with it
+    renderApp('/sign-in')
+    await signInAs('ann')
+  }
+  await act(async () => waiting[0](jsonResponse(ANNS_SESSION)))
+  await userEvent.click(screen.getByRole('link', { name: 'ann' }))
+  const button = await screen.findByRole('button', { name })
+  for (const box of button.closest('form')?.querySelectorAll('input[type=password]') ?? []) {
+    await userEvent.type(box, PASSWORD)
+  }
+  await userEvent.click(button)
+  expect(requestsMade(fetchMock)).toContain(request)
+
+  await act(async () => waiting[1](jsonResponse({ ...ANNS_SESSION, token: 'token-of-the-second' })))
+
+  expect(getSignIn()?.token ?? null).toBe(token)
 })
 
 test('a device whose clock is days ahead is told so, instead of nothing happening', async () => {

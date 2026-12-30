@@ -1,7 +1,13 @@
 // Every call to the backend goes through this file, so the rest of the app
 // never builds URLs or parses responses itself.
 
-import { forgetSignIn, forgetSignInWith, getSignIn, SIGN_IN_ENDED } from './account'
+import {
+  forgetSignIn,
+  forgetSignInWith,
+  getSignIn,
+  ignoreEarlierForms,
+  SIGN_IN_ENDED,
+} from './account'
 import type {
   Account,
   AskResponse,
@@ -163,6 +169,7 @@ export function signIn(username: string, password: string): Promise<NewSession> 
  * server did not confirm; the page is signed out either way.
  */
 export async function signOut(): Promise<void> {
+  ignoreEarlierForms()
   const ended = privateRequest<void>('/session', { method: 'DELETE' })
   // The request has the token by now. A sleeping server can take half a minute
   // to answer, and the reader should not stay signed in for that long.
@@ -182,10 +189,12 @@ export function getAccount(): Promise<Account> {
 
 /** Change the password. The server ends every other sign-in of this account; this one stays. */
 export function changePassword(password: string, newPassword: string): Promise<void> {
+  ignoreEarlierForms()
   return privateRequest<void>('/account/password', post({ password, new_password: newPassword }))
 }
 
 /** Delete the account and everything in it. The password is asked for because it is for good. */
 export function deleteAccount(password: string): Promise<void> {
+  ignoreEarlierForms()
   return privateRequest<void>('/account/delete', post({ password }))
 }

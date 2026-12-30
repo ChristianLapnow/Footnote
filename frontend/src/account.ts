@@ -27,6 +27,13 @@ let current = readStorage()
 let timer: number | undefined
 const listeners = new Set<() => void>()
 
+// On a slow server a reader can send a second sign-in form before the first is answered, or
+// sign out in between. What they did last must win, in whatever order the answers arrive.
+// So every form gets a number when it is sent, and a form counts only if it is newer than
+// the last one that signed somebody in, and than the last thing done while signed in.
+let formsSent = 0
+let settledUpTo = 0
+
 function readStorage(): SignIn | null {
   try {
     const kept = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? 'null')
@@ -42,7 +49,20 @@ export function getSignIn(): SignIn | null {
   return current !== null && timeLeft(current) > 0 ? current : null
 }
 
-export function rememberSignIn(signIn: SignIn): void {
+/** The number of a form for signing in or up. Ask for it when the form is sent. */
+export function numberForm(): number {
+  return ++formsSent
+}
+
+/** The reader does something as whoever is signed in now, so forms sent before no longer count. */
+export function ignoreEarlierForms(): void {
+  settledUpTo = formsSent
+}
+
+/** Sign somebody in on this page. Returns false, and does nothing, if the form came too late. */
+export function rememberSignIn(signIn: SignIn, form = numberForm()): boolean {
+  if (form <= settledUpTo) return false
+  settledUpTo = form
   current = signIn
   try {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(signIn))
@@ -51,6 +71,7 @@ export function rememberSignIn(signIn: SignIn): void {
   }
   watchTheTime()
   tellListeners()
+  return true
 }
 
 export function forgetSignIn(): void {
