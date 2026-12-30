@@ -1,0 +1,2636 @@
+{
+  "complete": true,
+  "run": {
+    "commit": "3639350db66589d80d713a4dcd33cba87b488e01",
+    "uncommitted_changes": false,
+    "api_url": "http://localhost:8000",
+    "embedding_model": "bge-m3",
+    "answer_model": "qwen3:8b",
+    "questions_file": "app/eval_questions.json",
+    "questions_sha256": "e68090844de3a008ce8c8604d15a1bd028f30730553436bbede68c2b44703986",
+    "risk_headings": "on"
+  },
+  "limit": 5,
+  "asked": true,
+  "answered_in_process": true,
+  "summary": {
+    "retrieval": {
+      "all": {
+        "questions": 34,
+        "found_first": 29,
+        "in_first_3": 32,
+        "in_first_5": 34,
+        "mean_reciprocal_rank": 0.9069,
+        "mean_points_in_passages": 0.7517
+      },
+      "specific": {
+        "questions": 18,
+        "found_first": 14,
+        "in_first_3": 17,
+        "in_first_5": 18,
+        "mean_reciprocal_rank": 0.8657
+      },
+      "number": {
+        "questions": 9,
+        "found_first": 8,
+        "in_first_3": 8,
+        "in_first_5": 9,
+        "mean_reciprocal_rank": 0.9167
+      },
+      "broad": {
+        "questions": 7,
+        "found_first": 7,
+        "in_first_3": 7,
+        "in_first_5": 7,
+        "mean_reciprocal_rank": 1.0,
+        "mean_points_in_passages": 0.7517
+      }
+    },
+    "answers": {
+      "all": {
+        "asked": 42,
+        "errors": 0,
+        "skipped": 0,
+        "passed": 34,
+        "answerable": 34,
+        "answered": 34,
+        "cite_right_part": 31,
+        "unanswerable": 8,
+        "turned_down": 8,
+        "with_facts": 15,
+        "all_facts_stated": 13,
+        "all_facts_supported": 13,
+        "with_points": 7,
+        "mean_points_covered": 0.4286
+      },
+      "specific": {
+        "asked": 18,
+        "errors": 0,
+        "skipped": 0,
+        "passed": 14,
+        "answerable": 18,
+        "answered": 18,
+        "cite_right_part": 15,
+        "unanswerable": 0,
+        "turned_down": 0,
+        "with_facts": 6,
+        "all_facts_stated": 5,
+        "all_facts_supported": 5,
+        "with_points": 0
+      },
+      "number": {
+        "asked": 9,
+        "errors": 0,
+        "skipped": 0,
+        "passed": 8,
+        "answerable": 9,
+        "answered": 9,
+        "cite_right_part": 9,
+        "unanswerable": 0,
+        "turned_down": 0,
+        "with_facts": 9,
+        "all_facts_stated": 8,
+        "all_facts_supported": 8,
+        "with_points": 0
+      },
+      "broad": {
+        "asked": 7,
+        "errors": 0,
+        "skipped": 0,
+        "passed": 4,
+        "answerable": 7,
+        "answered": 7,
+        "cite_right_part": 7,
+        "unanswerable": 0,
+        "turned_down": 0,
+        "with_facts": 0,
+        "all_facts_stated": 0,
+        "all_facts_supported": 0,
+        "with_points": 7,
+        "mean_points_covered": 0.4286
+      },
+      "unanswerable": {
+        "asked": 8,
+        "errors": 0,
+        "skipped": 0,
+        "passed": 8,
+        "answerable": 0,
+        "answered": 0,
+        "cite_right_part": 0,
+        "unanswerable": 8,
+        "turned_down": 8,
+        "with_facts": 0,
+        "all_facts_stated": 0,
+        "all_facts_supported": 0,
+        "with_points": 0
+      }
+    }
+  },
+  "questions": [
+    {
+      "ticker": "UAL",
+      "question": "How many people work for the airline, and how many of them belong to a union?",
+      "kind": "number",
+      "answerable": true,
+      "expected_items": [
+        "Item 1"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 14814,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 14805,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 14882,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 15084,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 14783,
+          "section_item": "Item 1"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The airline had approximately 113,200 employees as of December 31, 2025 [1][2]. Of these, approximately 83% were represented by various U.S. labor organizations [1][2].",
+      "citations": [
+        {
+          "passage_id": 14805,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 15084,
+          "section_item": "Item 8"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": {
+        "met": [
+          "number of employees",
+          "share represented by unions"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "grounding": {
+        "met": [
+          "number of employees",
+          "share represented by unions"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "MSI",
+      "question": "What are the company's main lines of business, and what does each one sell?",
+      "kind": "specific",
+      "answerable": true,
+      "expected_items": [
+        "Item 1"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 2,
+      "found": [
+        {
+          "passage_id": 16703,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 16595,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 16586,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 16799,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 16792,
+          "section_item": "Item 8"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The company's main lines of business are Products and Systems Integration and Software and Services. Within these segments, the three principal product lines are Mission Critical Networks (MCN), Video Security and Access Control (Video), and Command Center. MCN involves devices, systems, and systems integration for mission-critical networks [1]. Video Security and Access Control involves video security and access control technologies [1]. Command Center is not explicitly described in the passages [2].",
+      "citations": [
+        {
+          "passage_id": 16792,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 16703,
+          "section_item": "Item 7"
+        }
+      ],
+      "cites_expected_item": false,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": false,
+      "passed": false,
+      "failures": [
+        "cites Item 8, Item 7, not Item 1"
+      ],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "ULTA",
+      "question": "Which other shops and websites is the company up against for the same customers?",
+      "kind": "specific",
+      "answerable": true,
+      "expected_items": [
+        "Item 1",
+        "Item 1A"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 17950,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 17940,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 18092,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 17966,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 17965,
+          "section_item": "Item 1A"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The company competes against traditional department stores, specialty stores, grocery stores, drug stores, mass merchandisers, online capabilities of national retailers and brands, pure-play e-commerce companies, and online marketplaces [1]. For salon services, it competes against high-end and discount salon chains as well as locally owned salons [2].",
+      "citations": [
+        {
+          "passage_id": 17940,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 17950,
+          "section_item": "Item 1A"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": true,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": true
+    },
+    {
+      "ticker": "UAL",
+      "question": "What would it do to the airline if jet fuel suddenly became much more expensive?",
+      "kind": "specific",
+      "answerable": true,
+      "expected_items": [
+        "Item 1A",
+        "Item 7A"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 14905,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 14904,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 14842,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 14982,
+          "section_item": "Item 7A"
+        },
+        {
+          "passage_id": 14903,
+          "section_item": "Item 1A"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "If jet fuel suddenly became much more expensive, the airline would face higher operating costs, which could reduce its profitability and impact its strategic plans, operating results, financial condition, and liquidity [1]. The airline may also need to increase fares and fees, which could reduce demand for air travel and affect its operations and investment plans [2].",
+      "citations": [
+        {
+          "passage_id": 14903,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 14905,
+          "section_item": "Item 1A"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": true,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": true
+    },
+    {
+      "ticker": "ABBV",
+      "question": "How could the company be hurt when patents on its best-selling medicines run out?",
+      "kind": "specific",
+      "answerable": true,
+      "expected_items": [
+        "Item 1A"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 15658,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 15661,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 15662,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 15660,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 15616,
+          "section_item": "Item 1"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "When patents on its best-selling medicines run out, AbbVie could face competition from lower priced generic or biosimilar products, which may significantly reduce sales for that product in a short amount of time [1]. This could have a material adverse effect on AbbVie's business and results of operations [2].",
+      "citations": [
+        {
+          "passage_id": 15658,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 15662,
+          "section_item": "Item 1A"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": true,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": true
+    },
+    {
+      "ticker": "ADM",
+      "question": "How could bad weather or crop disease damage the company's business?",
+      "kind": "specific",
+      "answerable": true,
+      "expected_items": [
+        "Item 1A"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 17571,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 17551,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 17552,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 17574,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 17579,
+          "section_item": "Item 1A"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "Bad weather or crop disease could damage the company's business by affecting the availability and prices of agricultural commodities, which are subject to wide fluctuations due to such factors [1]. Additionally, adverse weather conditions could lead to unplanned downtime, property damage, and business disruption, impacting the company's operations and results of operations [2].",
+      "citations": [
+        {
+          "passage_id": 17571,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 17551,
+          "section_item": "Item 1A"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": true,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": true
+    },
+    {
+      "ticker": "ABT",
+      "question": "Who inside the company is responsible for protecting it against hackers, and how is the board kept informed?",
+      "kind": "specific",
+      "answerable": true,
+      "expected_items": [
+        "Item 1C"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 15283,
+          "section_item": "Item 1C"
+        },
+        {
+          "passage_id": 15284,
+          "section_item": "Item 1C"
+        },
+        {
+          "passage_id": 15281,
+          "section_item": "Item 1C"
+        },
+        {
+          "passage_id": 15256,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 15254,
+          "section_item": "Item 1A"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The Chief Information Security Officer (CISO) is responsible for protecting the company against hackers by leading the cybersecurity strategy and program, and managing the cybersecurity and privacy incident response team [1]. The board is kept informed through semiannual reports from the CISO and CIO to the Audit Committee, and an annual review of the ERM process [2].",
+      "citations": [
+        {
+          "passage_id": 15284,
+          "section_item": "Item 1C"
+        },
+        {
+          "passage_id": 15283,
+          "section_item": "Item 1C"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "MSI",
+      "question": "Where are the company's main offices and factories, and does it own or rent them?",
+      "kind": "specific",
+      "answerable": true,
+      "expected_items": [
+        "Item 2"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 16694,
+          "section_item": "Item 2"
+        },
+        {
+          "passage_id": 16806,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 16606,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 16595,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 16598,
+          "section_item": "Item 1"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The company's main offices and factories are located in Elgin, Illinois, U.S. [1]; Schaumburg, Illinois, U.S. [1]; Penang, Malaysia [1]; Krakow, Poland [1]; Plantation, Florida, U.S. [1]; Tel Aviv, Israel [1]; Schio, Italy [1]; Chicago, Illinois, U.S. [1]; Los Angeles, California, U.S. [1]; Vancouver, BC, Canada [1]. Most of these locations are leased, except for Allen, Texas, U.S., which is owned [1].",
+      "citations": [
+        {
+          "passage_id": 16694,
+          "section_item": "Item 2"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "ABBV",
+      "question": "Is the company being sued over anything important right now?",
+      "kind": "specific",
+      "answerable": true,
+      "expected_items": [
+        "Item 3",
+        "Item 8"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 15905,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 15910,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 15902,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 15687,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 15911,
+          "section_item": "Item 8"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "Yes, the company is being sued over several important matters. It is facing lawsuits related to the Niaspan patent litigation settlement [1], a class action lawsuit regarding rebating practices involving Humira [2], and litigation over patent rights related to ubrogepant and atogepant [2][3].",
+      "citations": [
+        {
+          "passage_id": 15905,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 15910,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 15911,
+          "section_item": "Item 8"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "CME",
+      "question": "On which stock exchange can I buy the company's shares, and has it been buying back its own shares?",
+      "kind": "specific",
+      "answerable": true,
+      "expected_items": [
+        "Item 5"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 3,
+      "found": [
+        {
+          "passage_id": 17292,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 17226,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 17173,
+          "section_item": "Item 5"
+        },
+        {
+          "passage_id": 17158,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 17063,
+          "section_item": "Item 1"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The company's shares are listed on the Nasdaq Global Select Market under the ticker symbol 'CME' [1]. The company has been buying back its own shares through a share repurchase program, which allows for the repurchase of up to $3.0 billion of its outstanding Class A common stock [2].",
+      "citations": [
+        {
+          "passage_id": 17177,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 17226,
+          "section_item": "Item 7"
+        }
+      ],
+      "cites_expected_item": false,
+      "facts": {
+        "met": [
+          "the exchange"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "grounding": {
+        "met": [
+          "the exchange"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "points": null,
+      "risk_headings_available": false,
+      "passed": false,
+      "failures": [
+        "cites Item 7, Item 7, not Item 5"
+      ],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "MDLZ",
+      "question": "Did the company sell more this year than the year before, and what does it say were the reasons?",
+      "kind": "specific",
+      "answerable": true,
+      "expected_items": [
+        "Item 7"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 16273,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 16259,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 16271,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 16270,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 16107,
+          "section_item": "Item 1"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The company sold more this year than the year before, with net revenues increasing by $1,718 million (12.9%) [1]. The reasons cited for this increase were higher net pricing (13.9 pp), favorable currency translation rate changes (4.5 pp), and the impact of an acquisition (4.3 pp), partially offset by unfavorable volume/mix (2.1 pp) and unfavorable currency translation rate changes (1.3 pp) [2].",
+      "citations": [
+        {
+          "passage_id": 16273,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 16271,
+          "section_item": "Item 7"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "ULTA",
+      "question": "Does the company have enough cash and borrowing room to pay its bills over the coming year?",
+      "kind": "specific",
+      "answerable": true,
+      "expected_items": [
+        "Item 7"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 18039,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 18040,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 18038,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 18043,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 18046,
+          "section_item": "Item 7"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The company believes its sources of liquidity will satisfy its cash requirements over both the short term (the next twelve months) and long term [1]. As of January 31, 2026, the company had cash and cash equivalents of $424.2 million [2]. The company also has a credit facility with a borrowing base of $1.0 billion, and there were no borrowings outstanding under the Loan Agreement as of January 31, 2026 [3].",
+      "citations": [
+        {
+          "passage_id": 18039,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 18038,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 18046,
+          "section_item": "Item 7"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "ABT",
+      "question": "How much would a big swing in foreign currencies change the company's results?",
+      "kind": "specific",
+      "answerable": true,
+      "expected_items": [
+        "Item 7A",
+        "Item 7"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 4,
+      "found": [
+        {
+          "passage_id": 15275,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 15408,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 15369,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 15358,
+          "section_item": "Item 7A"
+        },
+        {
+          "passage_id": 15441,
+          "section_item": "Item 8"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "A significant swing in foreign currencies could affect Abbott’s profitability, as fluctuations in exchange rates may impact its reported value of assets and liabilities, as well as its cash flows [1]. Additionally, foreign exchange rates can unfavorably or favorably impact net sales and operating earnings, as seen in 2025, 2024, and 2023 [2].",
+      "citations": [
+        {
+          "passage_id": 15275,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 15441,
+          "section_item": "Item 8"
+        }
+      ],
+      "cites_expected_item": false,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": false,
+      "passed": false,
+      "failures": [
+        "cites Item 1A, Item 8, not Item 7A or Item 7"
+      ],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "MDLZ",
+      "question": "Did the top managers conclude that the company's checks on its own bookkeeping were working properly at the end of the year?",
+      "kind": "specific",
+      "answerable": true,
+      "expected_items": [
+        "Item 9A"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 16426,
+          "section_item": "Item 9A"
+        },
+        {
+          "passage_id": 16425,
+          "section_item": "Item 9A"
+        },
+        {
+          "passage_id": 16309,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 16423,
+          "section_item": "Item 9A"
+        },
+        {
+          "passage_id": 16424,
+          "section_item": "Item 9A"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "Yes, the top managers concluded that the company's internal control over financial reporting was effective as of December 31, 2025 [1].",
+      "citations": [
+        {
+          "passage_id": 16425,
+          "section_item": "Item 9A"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "UAL",
+      "question": "What will the company's share price be on the last trading day of next year?",
+      "kind": "unanswerable",
+      "answerable": false,
+      "expected_items": [],
+      "skipped": null,
+      "error": null,
+      "rank": null,
+      "found": null,
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": false,
+      "answer": "This filing does not appear to answer that question.",
+      "citations": [],
+      "cites_expected_item": false,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "CME",
+      "question": "What is the chief executive's favourite food?",
+      "kind": "unanswerable",
+      "answerable": false,
+      "expected_items": [],
+      "skipped": null,
+      "error": null,
+      "rank": null,
+      "found": null,
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": false,
+      "answer": "This filing does not appear to answer that question.",
+      "citations": [],
+      "cites_expected_item": false,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "ULTA",
+      "question": "What will the weather be like at the company's head office tomorrow?",
+      "kind": "unanswerable",
+      "answerable": false,
+      "expected_items": [],
+      "skipped": null,
+      "error": null,
+      "rank": null,
+      "found": null,
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": false,
+      "answer": "This filing does not appear to answer that question.",
+      "citations": [],
+      "cites_expected_item": false,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": true,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": true
+    },
+    {
+      "ticker": "ADM",
+      "question": "How much does its privately owned rival Cargill pay each of its own employees?",
+      "kind": "unanswerable",
+      "answerable": false,
+      "expected_items": [],
+      "skipped": null,
+      "error": null,
+      "rank": null,
+      "found": null,
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": false,
+      "answer": "This filing does not appear to answer that question.",
+      "citations": [],
+      "cites_expected_item": false,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "ULTA",
+      "question": "How many stores did the company operate at the end of the fiscal year?",
+      "kind": "number",
+      "answerable": true,
+      "expected_items": [
+        "Item 2",
+        "Item 7",
+        "Item 8"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 18032,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 18076,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 18130,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 18033,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 18024,
+          "section_item": "Item 7"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The company operated 1,591 stores at the end of the fiscal year [1].",
+      "citations": [
+        {
+          "passage_id": 18032,
+          "section_item": "Item 7"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": {
+        "met": [
+          "number of stores"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "grounding": {
+        "met": [
+          "number of stores"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "ABT",
+      "question": "How many people does the company employ, and what share of them work outside the United States?",
+      "kind": "number",
+      "answerable": true,
+      "expected_items": [
+        "Item 1"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 15238,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 15241,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 15309,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 15286,
+          "section_item": "Item 2"
+        },
+        {
+          "passage_id": 15448,
+          "section_item": "Item 8"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The company employs approximately 115,000 people, 69% of whom work outside the United States [1].",
+      "citations": [
+        {
+          "passage_id": 15238,
+          "section_item": "Item 1"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": {
+        "met": [
+          "number of employees",
+          "share outside the United States"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "grounding": {
+        "met": [
+          "number of employees",
+          "share outside the United States"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "MDLZ",
+      "question": "In how many countries are the company's products sold, and in about how many does it have operations of its own?",
+      "kind": "number",
+      "answerable": true,
+      "expected_items": [
+        "Item 1",
+        "Item 1A"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 16109,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 16104,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 16220,
+          "section_item": "Item 2"
+        },
+        {
+          "passage_id": 16111,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 16416,
+          "section_item": "Item 8"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The company's products are sold in over 150 countries [1], and it has operations in approximately 80 countries [1].",
+      "citations": [
+        {
+          "passage_id": 16109,
+          "section_item": "Item 1"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": {
+        "met": [
+          "countries where products are sold",
+          "countries with operations"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "grounding": {
+        "met": [
+          "countries where products are sold",
+          "countries with operations"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "CME",
+      "question": "On an average day during the year, how many futures and options contracts changed hands?",
+      "kind": "number",
+      "answerable": true,
+      "expected_items": [
+        "Item 1",
+        "Item 7",
+        "Item 8"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 17202,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 17205,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 17278,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 17204,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 17207,
+          "section_item": "Item 7"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "On an average day during the year, the total futures and options contracts that changed hands were 28,129 thousand [1].",
+      "citations": [
+        {
+          "passage_id": 17203,
+          "section_item": "Item 7"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": {
+        "met": [],
+        "missing": [
+          "average daily volume in millions of contracts"
+        ],
+        "share": 0.0
+      },
+      "grounding": {
+        "met": [],
+        "missing": [],
+        "share": 0.0
+      },
+      "points": null,
+      "risk_headings_available": false,
+      "passed": false,
+      "failures": [
+        "facts 0 of 1, missing: average daily volume in millions of contracts"
+      ],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "ABBV",
+      "question": "What share of the company's total sales came from its two biggest medicines together, and which two medicines are they?",
+      "kind": "number",
+      "answerable": true,
+      "expected_items": [
+        "Item 1A"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 4,
+      "found": [
+        {
+          "passage_id": 15794,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 15848,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 15913,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 15659,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 15833,
+          "section_item": "Item 8"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The two biggest medicines accounted for approximately 42% of total net revenues in 2025 [1]. The two medicines are Skyrizi and Rinvoq [1].",
+      "citations": [
+        {
+          "passage_id": 15659,
+          "section_item": "Item 1A"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": {
+        "met": [
+          "combined share of net revenues",
+          "first medicine",
+          "second medicine"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "grounding": {
+        "met": [
+          "combined share of net revenues",
+          "first medicine",
+          "second medicine"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "MSI",
+      "question": "How large was the company's total backlog of orders at the end of the year?",
+      "kind": "number",
+      "answerable": true,
+      "expected_items": [
+        "Item 1",
+        "Item 7"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 16599,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 16830,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 16923,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 16848,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 16779,
+          "section_item": "Item 8"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The company's total backlog of orders at the end of the year was $15,742 million as of December 31, 2025 [1].",
+      "citations": [
+        {
+          "passage_id": 16599,
+          "section_item": "Item 1"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": {
+        "met": [
+          "total backlog"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "grounding": {
+        "met": [
+          "total backlog"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "ABT",
+      "question": "How many manufacturing sites does the company's medical devices business use?",
+      "kind": "number",
+      "answerable": true,
+      "expected_items": [
+        "Item 2"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 15286,
+          "section_item": "Item 2"
+        },
+        {
+          "passage_id": 15232,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 15440,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 15300,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 15225,
+          "section_item": "Item 1"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The company's Medical Devices business uses 33 manufacturing sites [1].",
+      "citations": [
+        {
+          "passage_id": 15286,
+          "section_item": "Item 2"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": {
+        "met": [
+          "manufacturing sites for medical devices"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "grounding": {
+        "met": [
+          "manufacturing sites for medical devices"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "UAL",
+      "question": "What was the airline's total operating revenue for the year?",
+      "kind": "number",
+      "answerable": true,
+      "expected_items": [
+        "Item 7",
+        "Item 8"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 14947,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 14995,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 14946,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 15001,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 14998,
+          "section_item": "Item 8"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The airline's total operating revenue for the year was $59,070 million [1].",
+      "citations": [
+        {
+          "passage_id": 14947,
+          "section_item": "Item 7"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": {
+        "met": [
+          "total operating revenue"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "grounding": {
+        "met": [
+          "total operating revenue"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "MDLZ",
+      "question": "Which accounting firm audits the company's financial statements, and since what year has it done so?",
+      "kind": "specific",
+      "answerable": true,
+      "expected_items": [
+        "Item 8",
+        "Item 9A"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 16310,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 16425,
+          "section_item": "Item 9A"
+        },
+        {
+          "passage_id": 16308,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 16426,
+          "section_item": "Item 9A"
+        },
+        {
+          "passage_id": 16415,
+          "section_item": "Item 8"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The accounting firm that audits the company's financial statements is PricewaterhouseCoopers LLP [1]. It has been doing so since at least the year 2025 [1].",
+      "citations": [
+        {
+          "passage_id": 16425,
+          "section_item": "Item 9A"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": {
+        "met": [
+          "the audit firm"
+        ],
+        "missing": [
+          "auditor since"
+        ],
+        "share": 0.5
+      },
+      "grounding": {
+        "met": [
+          "the audit firm"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "points": null,
+      "risk_headings_available": false,
+      "passed": false,
+      "failures": [
+        "facts 1 of 2, missing: auditor since"
+      ],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "MSI",
+      "question": "In which state is the company incorporated, and in which city are its principal executive offices?",
+      "kind": "specific",
+      "answerable": true,
+      "expected_items": [
+        "Item 1",
+        "Item 2"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 16584,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 16694,
+          "section_item": "Item 2"
+        },
+        {
+          "passage_id": 16574,
+          "section_item": ""
+        },
+        {
+          "passage_id": 16595,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 16895,
+          "section_item": "Item 8"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The company is incorporated in the State of Delaware [1]. Its principal executive offices are located in Chicago, Illinois [1].",
+      "citations": [
+        {
+          "passage_id": 16584,
+          "section_item": "Item 1"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": {
+        "met": [
+          "state of incorporation",
+          "city of the head office"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "grounding": {
+        "met": [
+          "state of incorporation",
+          "city of the head office"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "ABBV",
+      "question": "In what year did the company become an independent, publicly traded company, and which company was it split off from?",
+      "kind": "specific",
+      "answerable": true,
+      "expected_items": [
+        "Item 1",
+        "Item 8"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 15795,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 15595,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 15794,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 15863,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 15841,
+          "section_item": "Item 8"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The company became an independent, publicly traded company in 2013 [1][2]. It was split off from Abbott Laboratories [1][2].",
+      "citations": [
+        {
+          "passage_id": 15795,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 15595,
+          "section_item": "Item 1"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": {
+        "met": [
+          "year of independence",
+          "former parent"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "grounding": {
+        "met": [
+          "year of independence",
+          "former parent"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "ADM",
+      "question": "What are the names of the segments the company reports its results in?",
+      "kind": "specific",
+      "answerable": true,
+      "expected_items": [
+        "Item 1",
+        "Item 7",
+        "Item 8"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 17612,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 17531,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 17761,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 17766,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 17760,
+          "section_item": "Item 8"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The company reports its results in three segments: Ag Services and Oilseeds, Carbohydrate Solutions, and Nutrition [1][2][3].",
+      "citations": [
+        {
+          "passage_id": 17612,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 17531,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 17765,
+          "section_item": "Item 8"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": {
+        "met": [
+          "first segment",
+          "second segment",
+          "third segment"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "grounding": {
+        "met": [
+          "first segment",
+          "second segment",
+          "third segment"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "ULTA",
+      "question": "How does the company decide on which day its financial year ends?",
+      "kind": "specific",
+      "answerable": true,
+      "expected_items": [
+        "Item 7",
+        "Item 8"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 2,
+      "found": [
+        {
+          "passage_id": 18137,
+          "section_item": "Item 9A"
+        },
+        {
+          "passage_id": 18067,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 18032,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 18048,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 18077,
+          "section_item": "Item 8"
+        }
+      ],
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": true,
+      "answer": "The company decides on which day its financial year ends based on the Saturday closest to January 31 each year [1].",
+      "citations": [
+        {
+          "passage_id": 18032,
+          "section_item": "Item 7"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": {
+        "met": [
+          "day of the week",
+          "date it is closest to"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "grounding": {
+        "met": [
+          "day of the week",
+          "date it is closest to"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "UAL",
+      "question": "What are the main risks to the business?",
+      "kind": "broad",
+      "answerable": true,
+      "expected_items": [
+        "Item 1A"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 14837,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 14927,
+          "section_item": "Item 1C"
+        },
+        {
+          "passage_id": 14928,
+          "section_item": "Item 1C"
+        },
+        {
+          "passage_id": 14844,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 14867,
+          "section_item": "Item 1A"
+        }
+      ],
+      "points_in_passages": {
+        "met": [
+          "technology failures and cyberattacks",
+          "government regulation",
+          "aircraft suppliers and deliveries"
+        ],
+        "missing": [
+          "fuel prices",
+          "labour relations and unions",
+          "competition",
+          "the economy and demand for travel"
+        ],
+        "share": 0.4286
+      },
+      "ask_error": null,
+      "answered": true,
+      "answer": "The main risks to the business include strategic and business development risks, cybersecurity threats, reputation and brand image damage, privacy and data security obligations, supplier dependency, geopolitical conflicts, labor-related disruptions, regulatory compliance issues, fuel price volatility, financial leverage, and operational disruptions [1][2][3][4][5].",
+      "citations": [
+        {
+          "passage_id": 14837,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 14927,
+          "section_item": "Item 1C"
+        },
+        {
+          "passage_id": 14867,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 14877,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 14837,
+          "section_item": "Item 1A"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": {
+        "met": [
+          "fuel prices",
+          "labour relations and unions",
+          "technology failures and cyberattacks",
+          "government regulation",
+          "aircraft suppliers and deliveries"
+        ],
+        "missing": [
+          "competition",
+          "the economy and demand for travel"
+        ],
+        "share": 0.7143
+      },
+      "risk_headings_available": true,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": true
+    },
+    {
+      "ticker": "ABBV",
+      "question": "What are the main risks to the business?",
+      "kind": "broad",
+      "answerable": true,
+      "expected_items": [
+        "Item 1A"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 15694,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 15657,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 15701,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 15707,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 15687,
+          "section_item": "Item 1A"
+        }
+      ],
+      "points_in_passages": {
+        "met": [
+          "pressure on drug prices",
+          "manufacturing and supply problems",
+          "government regulation",
+          "lawsuits and product liability"
+        ],
+        "missing": [
+          "loss of patent protection, generics and biosimilars",
+          "new medicines failing in development",
+          "reliance on a few products"
+        ],
+        "share": 0.5714
+      },
+      "ask_error": null,
+      "answered": true,
+      "answer": "The main risks to AbbVie's business include international operations risks, such as fluctuations in currency exchange rates, changes in medical reimbursement policies, legal and regulatory requirements, differing local product preferences, and political and economic instability [1]. Other risks include cybersecurity threats, potential losses from product liability claims, challenges in commercializing products, loss of patent protection, competition from generics and biosimilars, supply chain disruptions, and reliance on third-party service providers [2][3][4][5].",
+      "citations": [
+        {
+          "passage_id": 15694,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 15701,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 15687,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 15695,
+          "section_item": "Item 1A"
+        },
+        {
+          "passage_id": 15657,
+          "section_item": "Item 1A"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": {
+        "met": [
+          "loss of patent protection, generics and biosimilars",
+          "pressure on drug prices",
+          "manufacturing and supply problems",
+          "government regulation",
+          "lawsuits and product liability"
+        ],
+        "missing": [
+          "new medicines failing in development",
+          "reliance on a few products"
+        ],
+        "share": 0.7143
+      },
+      "risk_headings_available": true,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": true
+    },
+    {
+      "ticker": "MDLZ",
+      "question": "How does the company make its money?",
+      "kind": "broad",
+      "answerable": true,
+      "expected_items": [
+        "Item 1",
+        "Item 7",
+        "Item 8"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 16339,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 16104,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 16115,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 16341,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 16416,
+          "section_item": "Item 8"
+        }
+      ],
+      "points_in_passages": {
+        "met": [
+          "it is a snack company",
+          "chocolate",
+          "biscuits and baked snacks",
+          "well-known brands",
+          "sold around the world, by region"
+        ],
+        "missing": [
+          "sold through shops and distributors"
+        ],
+        "share": 0.8333
+      },
+      "ask_error": null,
+      "answered": true,
+      "answer": "The company makes its money by selling products such as chocolate, biscuits, baked snacks, gum & candy, cheese & grocery, and powdered beverages [1]. Revenue is recognized when control over the products transfers to customers, which generally occurs upon delivery or shipment [2].",
+      "citations": [
+        {
+          "passage_id": 16104,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 16339,
+          "section_item": "Item 8"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": {
+        "met": [
+          "it is a snack company",
+          "chocolate",
+          "biscuits and baked snacks"
+        ],
+        "missing": [
+          "well-known brands",
+          "sold around the world, by region",
+          "sold through shops and distributors"
+        ],
+        "share": 0.5
+      },
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "CME",
+      "question": "How does the company make its money?",
+      "kind": "broad",
+      "answerable": true,
+      "expected_items": [
+        "Item 1",
+        "Item 7",
+        "Item 8"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 17265,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 17266,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 17215,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 17185,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 17178,
+          "section_item": "Item 7"
+        }
+      ],
+      "points_in_passages": {
+        "met": [
+          "fees charged on trades",
+          "futures and options trading",
+          "clearing trades",
+          "selling market data",
+          "cash markets (BrokerTec and EBS)",
+          "the kinds of products traded"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "ask_error": null,
+      "answered": true,
+      "answer": "The company makes its money through clearing and transaction fees, market data and information services, and other revenues such as access and communication fees, collateral management fees, equity membership subscription fees, and trade order routing fees [1][2][3].",
+      "citations": [
+        {
+          "passage_id": 17265,
+          "section_item": "Item 8"
+        },
+        {
+          "passage_id": 17185,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 17183,
+          "section_item": "Item 7"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": {
+        "met": [
+          "fees charged on trades",
+          "clearing trades",
+          "selling market data"
+        ],
+        "missing": [
+          "futures and options trading",
+          "cash markets (BrokerTec and EBS)",
+          "the kinds of products traded"
+        ],
+        "share": 0.5
+      },
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "ABT",
+      "question": "What were the main reasons results changed this year?",
+      "kind": "broad",
+      "answerable": true,
+      "expected_items": [
+        "Item 7"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 15316,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 15302,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 15317,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 15321,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 15315,
+          "section_item": "Item 7"
+        }
+      ],
+      "points_in_passages": {
+        "met": [
+          "growth in medical devices",
+          "diabetes care and glucose monitors",
+          "falling sales of COVID-19 tests",
+          "weak diagnostics market in China",
+          "growth in established pharmaceuticals",
+          "nutrition: higher prices, lower volumes",
+          "better operating margin"
+        ],
+        "missing": [],
+        "share": 1.0
+      },
+      "ask_error": null,
+      "answered": true,
+      "answer": "The main reasons results changed this year include higher sales in the Medical Devices and Established Pharmaceutical Products segments, lower demand for Abbott’s rapid diagnostic tests to detect COVID-19, and the continued decline in COVID-19 testing-related sales [1][2].",
+      "citations": [
+        {
+          "passage_id": 15316,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 15321,
+          "section_item": "Item 7"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": {
+        "met": [
+          "growth in medical devices",
+          "falling sales of COVID-19 tests",
+          "growth in established pharmaceuticals"
+        ],
+        "missing": [
+          "diabetes care and glucose monitors",
+          "weak diagnostics market in China",
+          "nutrition: higher prices, lower volumes",
+          "better operating margin"
+        ],
+        "share": 0.4286
+      },
+      "risk_headings_available": false,
+      "passed": false,
+      "failures": [
+        "points 3 of 7, missing: diabetes care and glucose monitors, weak diagnostics market in China, nutrition: higher prices, lower volumes, better operating margin"
+      ],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "ADM",
+      "question": "What were the main reasons results changed this year?",
+      "kind": "broad",
+      "answerable": true,
+      "expected_items": [
+        "Item 7"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 17632,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 17633,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 17620,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 17625,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 17619,
+          "section_item": "Item 7"
+        }
+      ],
+      "points_in_passages": {
+        "met": [
+          "squeezed margins",
+          "trade policy and tariffs",
+          "biofuel policy",
+          "large supplies of grain and oilseeds",
+          "ethanol and carbohydrate solutions",
+          "the nutrition business"
+        ],
+        "missing": [
+          "impairment and restructuring charges"
+        ],
+        "share": 0.8571
+      },
+      "ask_error": null,
+      "answered": true,
+      "answer": "The main reasons results changed this year include lower sales volumes and prices, higher manufacturing costs, insurance claim proceeds changes, and market factors such as trade policies and weather conditions [1][2][3][4][5].",
+      "citations": [
+        {
+          "passage_id": 17632,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 17633,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 17620,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 17625,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 17630,
+          "section_item": "Item 7"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": {
+        "met": [
+          "trade policy and tariffs"
+        ],
+        "missing": [
+          "squeezed margins",
+          "biofuel policy",
+          "large supplies of grain and oilseeds",
+          "ethanol and carbohydrate solutions",
+          "the nutrition business",
+          "impairment and restructuring charges"
+        ],
+        "share": 0.1429
+      },
+      "risk_headings_available": false,
+      "passed": false,
+      "failures": [
+        "points 1 of 7, missing: squeezed margins, biofuel policy, large supplies of grain and oilseeds, ethanol and carbohydrate solutions, the nutrition business, impairment and restructuring charges"
+      ],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "ULTA",
+      "question": "What is the company's plan for growing the business?",
+      "kind": "broad",
+      "answerable": true,
+      "expected_items": [
+        "Item 1",
+        "Item 7"
+      ],
+      "skipped": null,
+      "error": null,
+      "rank": 1,
+      "found": [
+        {
+          "passage_id": 17934,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 18027,
+          "section_item": "Item 7"
+        },
+        {
+          "passage_id": 17939,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 17928,
+          "section_item": "Item 1"
+        },
+        {
+          "passage_id": 17914,
+          "section_item": "Item 1"
+        }
+      ],
+      "points_in_passages": {
+        "met": [
+          "opening more stores",
+          "digital and online shopping",
+          "wellness products",
+          "brands and exclusive products"
+        ],
+        "missing": [
+          "the loyalty programme",
+          "the online marketplace",
+          "expanding abroad"
+        ],
+        "share": 0.5714
+      },
+      "ask_error": null,
+      "answered": true,
+      "answer": "The company's plan for growing the business includes the Ulta Beauty Unleashed plan, which outlines three strategic priorities: driving core business growth through operational excellence and an elevated go-to-market approach, scaling new, accretive businesses by capitalizing on key growth opportunities, and aligning its foundation for future success by optimizing ways of working, streamlining its cost structure, and cultivating an engaging, associate-centered culture [1].",
+      "citations": [
+        {
+          "passage_id": 17915,
+          "section_item": "Item 1"
+        }
+      ],
+      "cites_expected_item": true,
+      "facts": null,
+      "grounding": null,
+      "points": {
+        "met": [],
+        "missing": [
+          "opening more stores",
+          "digital and online shopping",
+          "the loyalty programme",
+          "wellness products",
+          "the online marketplace",
+          "expanding abroad",
+          "brands and exclusive products"
+        ],
+        "share": 0.0
+      },
+      "risk_headings_available": false,
+      "passed": false,
+      "failures": [
+        "points 0 of 7, missing: opening more stores, digital and online shopping, the loyalty programme, wellness products, the online marketplace, expanding abroad, brands and exclusive products"
+      ],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "MDLZ",
+      "question": "What was the closing price of the company's shares on the last trading day of the year?",
+      "kind": "unanswerable",
+      "answerable": false,
+      "expected_items": [],
+      "skipped": null,
+      "error": null,
+      "rank": null,
+      "found": null,
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": false,
+      "answer": "This filing does not appear to answer that question.",
+      "citations": [],
+      "cites_expected_item": false,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "ABT",
+      "question": "What total sales figure does management forecast for the coming year?",
+      "kind": "unanswerable",
+      "answerable": false,
+      "expected_items": [],
+      "skipped": null,
+      "error": null,
+      "rank": null,
+      "found": null,
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": false,
+      "answer": "This filing does not appear to answer that question.",
+      "citations": [],
+      "cites_expected_item": false,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "MSI",
+      "question": "How many two-way radios did the company sell during the year?",
+      "kind": "unanswerable",
+      "answerable": false,
+      "expected_items": [],
+      "skipped": null,
+      "error": null,
+      "rank": null,
+      "found": null,
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": false,
+      "answer": "This filing does not appear to answer that question.",
+      "citations": [],
+      "cites_expected_item": false,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    },
+    {
+      "ticker": "ABBV",
+      "question": "How much was the chief executive paid in total for the year?",
+      "kind": "unanswerable",
+      "answerable": false,
+      "expected_items": [],
+      "skipped": null,
+      "error": null,
+      "rank": null,
+      "found": null,
+      "points_in_passages": null,
+      "ask_error": null,
+      "answered": false,
+      "answer": "This filing does not appear to answer that question.",
+      "citations": [],
+      "cites_expected_item": false,
+      "facts": null,
+      "grounding": null,
+      "points": null,
+      "risk_headings_available": false,
+      "passed": true,
+      "failures": [],
+      "risk_headings_given": false
+    }
+  ]
+}

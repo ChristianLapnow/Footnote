@@ -1,6 +1,6 @@
 """Choosing which part of a passage to show as a preview under an answer.
 
-A passage is around 2,000 characters and a preview is a few lines. The first
+A passage is up to 1,500 characters and a preview is a few lines. The first
 lines of a passage are often not the lines that matter: the sentence about fuel
 may be the sixth one. So the preview is the stretch of the passage that shares
 the most words with the question.

@@ -1,6 +1,7 @@
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { Layout } from './components/Layout'
 import { CompanyPage } from './pages/CompanyPage'
+import { CompareCompaniesPage } from './pages/CompareCompaniesPage'
 import { ComparePage } from './pages/ComparePage'
 import { FilingPage } from './pages/FilingPage'
 import { HomePage } from './pages/HomePage'
@@ -14,6 +15,7 @@ export function AppRoutes() {
         <Route path="/" element={<HomePage />} />
         <Route path="/company/:ticker" element={<CompanyPage />} />
         <Route path="/company/:ticker/compare" element={<ComparePage />} />
+        <Route path="/company/:ticker/compare-companies" element={<CompareCompaniesPage />} />
         <Route path="/filings/:id" element={<FilingPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

@@ -2,7 +2,9 @@
 
 import warnings
 
-from app.ingest.html_text import html_to_paragraphs
+import pytest
+
+from app.ingest.html_text import RunInParagraph, html_to_paragraphs
 
 
 def page(body: str) -> str:
@@ -175,6 +177,70 @@ def test_a_filing_written_as_xhtml_is_read_without_a_warning() -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("error")  # inside this block, any warning fails the test
         assert html_to_paragraphs(html) == ["Text."]
+
+
+BOLD = "font-weight:700"
+NORMAL = "font-weight:400"
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        # As in Chevron's annual report, where the heading has no full stop.
+        f'<div><span style="{BOLD}">Prices may fall </span>'
+        f'<span style="{NORMAL}">We sell oil. Its price varies.</span></div>',
+        "<p><b>Prices may fall</b> We sell oil. Its price varies.</p>",
+        "<p><strong>Prices may fall</strong> We sell oil. Its price varies.</p>",
+        '<p><font style="FONT-WEIGHT: bold">Prices may fall</font> '
+        "We sell oil. Its price varies.</p>",
+        '<p><span style="font-weight:600">Prices may fall</span> '
+        "We sell oil. Its price varies.</p>",
+        # The heading in several pieces, with a space in normal type between them.
+        "<p><b>Prices</b> <b>may <i>fall</i></b> We sell oil. Its price varies.</p>",
+        # Bold set on the block, or on a tag around the text, and switched off for the body.
+        f'<div style="{BOLD}">Prices may fall '
+        f'<span style="{NORMAL}">We sell oil. Its price varies.</span></div>',
+        f'<p><b><i>Prices may fall</i><span style="{NORMAL}"> We sell oil. Its price varies.'
+        "</span></b></p>",
+    ],
+)
+def test_a_paragraph_that_opens_in_bold_remembers_where_its_heading_ends(block: str) -> None:
+    [paragraph] = html_to_paragraphs(page(block))
+
+    assert paragraph == "Prices may fall We sell oil. Its price varies."  # the text is as it was
+    assert isinstance(paragraph, RunInParagraph)
+    assert paragraph.heading == "Prices may fall"
+    assert paragraph.body == "We sell oil. Its price varies."
+
+
+def test_a_full_stop_in_normal_type_belongs_to_the_bold_heading_before_it() -> None:
+    # Seen in Microsoft's annual report.
+    [paragraph] = html_to_paragraphs(page("<p><b>Prices may fall</b>. We sell oil.</p>"))
+
+    assert isinstance(paragraph, RunInParagraph)
+    assert (paragraph.heading, paragraph.body) == ("Prices may fall.", "We sell oil.")
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        "<p><b>A heading that stands alone</b></p>",
+        "<p>We sell <b>Oil</b> We also sell gas.</p>",  # bold in the middle
+        "<p><b>A heading that stands alone</b>.</p>",
+        "<p><b>A heading that stands alone</b> <span> &#160;</span></p>",
+        "<p><b>The Company</b> sells oil.</p>",  # one sentence, its first words in bold
+        "<p><b>Oil</b>, Gas and Coal are what we sell.</p>",
+        "<p><b>T</b>HE COMPANY SELLS OIL.</p>",  # one word, its first letter in bold
+        "<p><b>•</b> Oil prices may fall.</p>",
+        # Only the name of the property is alike: this one is for another kind of script.
+        '<p><span style="mso-bidi-font-weight:bold">Prices may fall</span> We sell oil.</p>',
+        "<table><tr><td><b>Oil</b> We sell it.</td></tr></table>",
+    ],
+)
+def test_other_bold_text_is_not_a_run_in_heading(block: str) -> None:
+    [paragraph] = html_to_paragraphs(page(block))
+
+    assert not isinstance(paragraph, RunInParagraph)
 
 
 def test_a_document_with_no_text_gives_no_paragraphs() -> None:

@@ -57,6 +57,35 @@ MOST_HEADING_SENTENCES = 2
 # A heading for a group of risks ("Risks Related to Our Business") is a short
 # title with no full stop.
 LONGEST_GROUP_HEADING_CHARS = 100
+# It names a risk in one of three ways:
+# 1. It opens with "risk" or "risks": "Risks related to our business".
+# 2. It ends with "risk", "risks" or "risk factors": "Legal and regulatory
+#    risks". Only a space, a colon, a dash or a closing bracket may follow.
+# 3. It has the word anywhere, and capitals like a title: "Legal and Regulatory
+#    Risks Related to Our Business". "Risk" has a capital, and no word of five
+#    letters or more is in small letters.
+# Half of a hyphenated word ("risk-based", "at-risk") does not count. A line that
+# ends with a comma or a semicolon is taken for an item of a list, never a title.
+#
+# Known costs. A short line with no full stop is taken for a title though it is
+# not one:
+# (a) when it opens or ends with the word: a risk's own heading ("Risk of war
+#     may hurt us"), a lead-in to a list ("We are subject to the following
+#     risks:") or an item ("• cybersecurity risks");
+# (b) when it has capitals like a title and the word anywhere: a risk's own
+#     heading ("Cybersecurity Risks Could Harm Our Business") or an item of a
+#     list ("• Market Risk and Volatility").
+# A title is not recognised:
+# (c) when the word is in the middle and the title is written like a sentence
+#     ("Operational risks related to our business") or has one long word in
+#     small letters ("Legal Risks Arising from Litigation against Us"), or when
+#     the word is only half of a hyphenated one ("Risk-related matters").
+OPENS_WITH_RISK = re.compile(r"risks?(?![\w-])", re.IGNORECASE)
+ENDS_WITH_RISK = re.compile(r"(?<![\w-])risks?(?: factors)?[\s:)\]–—-]*$", re.IGNORECASE)
+RISK_IN_CAPITALS = re.compile(r"(?<![\w-])R(?:isks?|ISKS?)(?![\w-])")
+# The look-behind passes over the second half of "ESG-related", which has no
+# capital in a title either.
+LONG_WORD_IN_SMALL_LETTERS = re.compile(r"(?<![\w-])[a-z]{5,}")
 
 # Fewer headings than this in either report means the section is not written
 # as headed risks, and the two are compared paragraph by paragraph.
@@ -248,7 +277,12 @@ def _is_short_title(text: str) -> bool:
 
 
 def _is_group_heading(text: str) -> bool:
-    return _is_short_title(text) and "risk" in text.lower()
+    if not _is_short_title(text) or text.endswith((",", ";")):
+        return False
+    if OPENS_WITH_RISK.match(text) or ENDS_WITH_RISK.search(text):
+        return True
+    has_title_capitals = not LONG_WORD_IN_SMALL_LETTERS.search(text)
+    return has_title_capitals and RISK_IN_CAPITALS.search(text) is not None
 
 
 def split_into_risks(lines: Sequence[Line]) -> list[Risk]:
@@ -256,6 +290,8 @@ def split_into_risks(lines: Sequence[Line]) -> list[Risk]:
 
     The stored text has lost the bold type that marks a heading, so a heading
     is told by its wording: a short line that stands directly above body text.
+    (A bold heading printed at the start of its paragraph was given a line of
+    its own when the filing was stored, so it is found in the same way.)
 
     Often several short lines stand in a row above the body. The last of them
     that is a single sentence is taken as the heading, because that is what is

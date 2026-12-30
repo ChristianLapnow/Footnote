@@ -4,12 +4,33 @@ import { useNavigate } from 'react-router'
 // The same rule the API applies, so an obvious typo is caught without a request.
 const TICKER = /^[A-Z0-9.-]{1,10}$/
 
-/** The search box: type a ticker, land on that company's page. */
-export function TickerSearch() {
+interface TickerSearchProps {
+  label?: string
+  button?: string
+  initial?: string // what the box holds to start with, and again whenever this changes
+  onFind?: (ticker: string) => void // what to do with the ticker, instead of opening its page
+}
+
+/** The search box: type a ticker, land on that company's page (or do what `onFind` says). */
+export function TickerSearch({
+  label = 'Ticker',
+  button = 'Find filings',
+  initial = '',
+  onFind,
+}: TickerSearchProps) {
   const navigate = useNavigate()
   const id = useId() // ties the label and the message to the input
-  const [value, setValue] = useState('')
+  const [value, setValue] = useState(initial)
   const [problem, setProblem] = useState('')
+
+  // The Back button can change `initial` while the box is on the page, and the box
+  // must follow. Setting state here, not in an effect, never shows the old ticker.
+  const [followed, setFollowed] = useState(initial)
+  if (followed !== initial) {
+    setFollowed(initial)
+    setValue(initial)
+    setProblem('')
+  }
 
   function search() {
     const ticker = value.trim().toUpperCase()
@@ -18,7 +39,8 @@ export function TickerSearch() {
       setProblem('A ticker is 1 to 10 letters or digits, such as AAPL or BRK.B.')
       return
     }
-    navigate(`/company/${encodeURIComponent(ticker)}`)
+    if (onFind) onFind(ticker)
+    else navigate(`/company/${encodeURIComponent(ticker)}`)
   }
 
   return (
@@ -30,7 +52,7 @@ export function TickerSearch() {
       }}
     >
       <label className="ticker-search__label" htmlFor={id}>
-        Ticker
+        {label}
       </label>
       <div className="ticker-search__controls">
         <input
@@ -48,7 +70,7 @@ export function TickerSearch() {
           aria-describedby={problem ? `${id}-problem` : undefined}
         />
         <button className="button" type="submit">
-          Find filings
+          {button}
         </button>
       </div>
       {problem && (

@@ -238,3 +238,88 @@ export const IDENTICAL_COMPARISON: RiskComparison = {
   summary: { added: 0, removed: 0, changed: 0, minor: 0, unchanged: 1 },
   risks: RISK_COMPARISON.risks.filter((risk) => risk.status === 'unchanged'),
 }
+
+// ---------- Comparing the Risk Factors of two companies ----------
+
+import type { CompaniesComparison } from '../types'
+
+/** Another company: its 2025 report is processed, its 2024 one has never been opened. */
+export const NIKE: Company = {
+  cik: 320187,
+  name: 'Nike, Inc.',
+  tickers: ['NKE'],
+  filings: [unitedReport(72, 2024, 'listed'), unitedReport(71, 2025, 'ready')],
+}
+
+/** Nike's one risk about computers, which two of United's risks match. */
+const NIKE_TECHNOLOGY = {
+  heading: 'We rely on information technology.',
+  text: 'We rely on information technology.\nHackers attack our stores.',
+  passage_id: 7101,
+  section_id: 710,
+}
+
+/** United against Nike: two matches, and a risk that only one of them describes for each. */
+export const COMPANIES_COMPARISON: CompaniesComparison = {
+  first: {
+    company_name: 'United Airlines Holdings, Inc.',
+    company_tickers: ['UAL'],
+    filing_id: 49,
+    period_end: '2025-12-31',
+    filing_date: '2026-02-15',
+    section_id: 296,
+    risks: 3,
+    has_headings: true,
+  },
+  second: {
+    company_name: 'Nike, Inc.',
+    company_tickers: ['NKE'],
+    filing_id: 71,
+    period_end: '2025-12-31',
+    filing_date: '2026-02-15',
+    section_id: 710,
+    risks: 2,
+    has_headings: true,
+  },
+  summary: { shared: 2, only_first: 1, only_second: 1 },
+  shared: [
+    {
+      first: {
+        heading: 'A data breach could harm us.',
+        text: 'A data breach could harm us.\nHackers want the records of our travelers.',
+        passage_id: 3701,
+        section_id: 296,
+      },
+      second: NIKE_TECHNOLOGY,
+      score: 0.41,
+      shared_words: ['hacker', 'breach'],
+    },
+    {
+      first: {
+        heading: 'Our systems could fail.',
+        text: 'Our systems could fail.\nAn outage would ground our flights.',
+        passage_id: 3702,
+        section_id: 296,
+      },
+      second: NIKE_TECHNOLOGY,
+      score: 0.2,
+      shared_words: ['outage'],
+    },
+  ],
+  only_first: [
+    {
+      heading: 'Fuel prices affect results.',
+      text: 'Fuel prices affect results.\nJet fuel is our second largest cost.',
+      passage_id: 3703,
+      section_id: 296,
+    },
+  ],
+  only_second: [
+    {
+      heading: 'Tastes in shoes change.',
+      text: 'Tastes in shoes change.\nA shoe nobody wants ends up in an outlet.',
+      passage_id: 7102,
+      section_id: 710,
+    },
+  ],
+}

@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { compareRiskFactors, errorMessage, getCompany } from '../api'
+import { ReportOptions } from '../components/ReportOptions'
+import { annualReports, idFrom, yearOf } from '../reports'
 import type {
   ComparedReport,
   ComparedRisk,
@@ -69,24 +71,6 @@ const CUT_AT = 600
 // A risk only a little over the limit is shown whole: hiding one more line helps nobody.
 const CUT_SLACK = 100
 
-/** The fiscal year a report covers: the year its period ended, or failing that the year it was filed. */
-function yearOf(report: { period_end: string | null; filing_date: string }): string {
-  return (report.period_end ?? report.filing_date).slice(0, 4)
-}
-
-/** The company's annual reports, newest first. Quarterly reports carry no full Risk Factors. */
-function annualReports(company: Company): Filing[] {
-  return company.filings
-    .filter((filing) => filing.form_type === '10-K')
-    .sort((a, b) => (b.period_end ?? b.filing_date).localeCompare(a.period_end ?? a.filing_date))
-}
-
-/** A report id from the address, or null when the address has none that makes sense. */
-function idFrom(value: string | null): number | null {
-  const id = Number(value)
-  return value !== null && Number.isInteger(id) && id > 0 ? id : null
-}
-
 /** What came back for one request, tagged with the request it answers. */
 interface Outcome {
   key: string
@@ -114,6 +98,10 @@ export function ComparePage() {
   // Counts presses of Compare, so pressing it again after a failure asks again.
   const [attempt, setAttempt] = useState(0)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
+  // The two reports Compare was last pressed for, and what came back when the page then
+  // looked again whether they are ready.
+  const [pressed, setPressed] = useState('')
+  const [checked, setChecked] = useState<Outcome | null>(null)
   const resultHeading = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
@@ -144,6 +132,31 @@ export function ComparePage() {
           (report): report is Filing => report !== undefined && report.status !== 'ready',
         )
       : []
+  // It may have been opened since this page looked, in another tab say, so pressing Compare
+  // looks again. The form stays on the page meanwhile.
+  const checkKey =
+    unprocessed.length > 0 && pressed === `${olderId}-${newerId}` ? `${pressed}-${attempt}` : null
+
+  useEffect(() => {
+    if (checkKey === null) return
+    let ignore = false
+    getCompany(symbol)
+      .then((found) => {
+        if (ignore) return
+        setCompany(found)
+        setChecked({ key: checkKey })
+      })
+      .catch((problem: unknown) => {
+        if (!ignore) setChecked({ key: checkKey, error: errorMessage(problem) })
+      })
+    return () => {
+      ignore = true
+    }
+  }, [checkKey, symbol])
+
+  const check = checked !== null && checked.key === checkKey ? checked : null
+  const checking = checkKey !== null && check === null
+
   // A report this page does not know is still sent: the API explains what is wrong with it.
   const requestKey =
     company !== null && asked && !sameTwice && unprocessed.length === 0
@@ -233,6 +246,7 @@ export function ComparePage() {
     // Comparing the same two again should not add a step to the Back button.
     setSearchParams({ older, newer }, { replace: unchanged })
     setPicked({})
+    setPressed(`${older}-${newer}`)
     setAttempt((count) => count + 1)
   }
 
@@ -286,7 +300,19 @@ export function ComparePage() {
         </p>
       )}
 
-      {unprocessed.length > 0 && (
+      {checking && (
+        <p className="notice compare__notice" role="status">
+          Checking whether the text is ready…
+        </p>
+      )}
+
+      {check?.error !== undefined && (
+        <p className="notice notice--error compare__notice" role="alert">
+          {check.error}
+        </p>
+      )}
+
+      {unprocessed.length > 0 && !checking && check?.error === undefined && (
         <div className="notice compare__notice" role="alert">
           {unprocessed.map((report) => (
             <p key={report.id}>
@@ -318,14 +344,6 @@ export function ComparePage() {
       )}
     </section>
   )
-}
-
-function ReportOptions({ reports }: { reports: Filing[] }) {
-  return reports.map((report) => (
-    <option key={report.id} value={report.id}>
-      {yearOf(report)} annual report{report.status === 'ready' ? '' : ' (not processed yet)'}
-    </option>
-  ))
 }
 
 /** What the comparison found: the counts, the filters, and the risks one under another. */

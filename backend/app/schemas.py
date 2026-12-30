@@ -171,3 +171,44 @@ class RiskFactorsComparison(BaseModel):
     newer: ComparedFiling
     summary: ComparisonSummary
     risks: list[ComparedRiskOut]
+
+
+class ComparedCompany(ComparedFiling):
+    """One of two companies being compared, and the annual report it is compared by."""
+
+    company_name: str
+    company_tickers: list[str]
+    risks: int  # how many risks its section was split into
+    # False when no headings were found in the section. Each of its paragraphs
+    # then counts as a risk, and the page says so.
+    has_headings: bool
+
+
+class CompanyRisk(RiskText):
+    heading: str
+
+
+class SharedRiskOut(BaseModel):
+    """A risk that both companies describe, in the words of each."""
+
+    first: CompanyRisk
+    second: CompanyRisk
+    # How alike the two are: 1 for the same words, and never under MIN_SHARED_SCORE.
+    score: float
+    # The words the match rests on, the most telling first.
+    shared_words: list[str]
+
+
+class CompaniesSummary(BaseModel):
+    shared: int  # pairs: a risk that matches three of the other company's counts three times
+    only_first: int
+    only_second: int
+
+
+class CompaniesComparison(BaseModel):
+    first: ComparedCompany
+    second: ComparedCompany
+    summary: CompaniesSummary
+    shared: list[SharedRiskOut]  # the strongest match first
+    only_first: list[CompanyRisk]  # in the order of the filing, like only_second
+    only_second: list[CompanyRisk]

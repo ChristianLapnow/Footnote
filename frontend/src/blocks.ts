@@ -23,8 +23,9 @@ export type Block =
 
 const CELL_SEPARATOR = ' | '
 
-// A row with one or two cells is stored without the separator, so inside a
-// table it looks like a short paragraph. Lines this short, and at most this
+// A row with a single cell is stored without the separator, and so is a row
+// of two cells in a filing stored before those were given one. Inside a table
+// such a line looks like a short paragraph. Lines this short, and at most this
 // many in a row, are kept in the table when table rows come before and after.
 const LONGEST_INNER_LINE = 100
 const MOST_INNER_LINES = 2

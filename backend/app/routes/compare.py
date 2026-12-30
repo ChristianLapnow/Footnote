@@ -1,4 +1,4 @@
-"""Comparing the Risk Factors of two annual reports of one company."""
+"""Comparing the Risk Factors of two annual reports: of one company, or of two."""
 
 from dataclasses import asdict
 from datetime import date
@@ -10,15 +10,21 @@ from sqlalchemy.orm import Session
 
 from app.companies import readable_name
 from app.compare import ComparedRisk, Line, Risk, by_size, compare_risks, section_lines
+from app.compare_companies import SectionRisks, compare_companies
 from app.db import DbSession
 from app.models import Company, Filing, FilingStatus, Passage, Section
 from app.schemas import (
+    CompaniesComparison,
+    CompaniesSummary,
+    CompanyRisk,
+    ComparedCompany,
     ComparedFiling,
     ComparedRiskOut,
     ComparisonSummary,
     RiskChange,
     RiskFactorsComparison,
     RiskText,
+    SharedRiskOut,
 )
 
 router = APIRouter()
@@ -152,4 +158,89 @@ def compare_risk_factors(
         newer=_filing_out(later, newer_section),
         summary=ComparisonSummary(**counts),
         risks=[_risk_out(risk, older_section, newer_section) for risk in risks],
+    )
+
+
+def _risk_factors_of(db: Session, company: Company, filing: Filing) -> tuple[int, list[Line]]:
+    """The same as _risk_factors, with the company named when there is a problem.
+
+    Two companies often have a report for the same year, so "the annual report
+    for 2025" would not say which of the two is meant.
+    """
+    try:
+        return _risk_factors(db, filing)
+    except HTTPException as problem:
+        name = readable_name(company.name)
+        raise HTTPException(problem.status_code, f"{name}: {problem.detail}") from problem
+
+
+def _company_out(
+    company: Company, filing: Filing, section_id: int, found: SectionRisks
+) -> ComparedCompany:
+    return ComparedCompany(
+        **_filing_out(filing, section_id).model_dump(),
+        company_name=readable_name(company.name),
+        company_tickers=company.tickers,
+        risks=len(found.risks),
+        has_headings=found.has_headings,
+    )
+
+
+def _company_risk_out(risk: Risk, section_id: int) -> CompanyRisk:
+    return CompanyRisk(
+        passage_id=risk.passage_id, section_id=section_id, text=risk.text, heading=risk.heading
+    )
+
+
+@router.get("/compare/risk-factors/companies")
+def compare_risk_factors_of_companies(
+    db: DbSession,
+    first: Annotated[int, Query(ge=1, le=LARGEST_ID, description="The id of an annual report.")],
+    second: Annotated[
+        int, Query(ge=1, le=LARGEST_ID, description="The id of one of another company.")
+    ],
+) -> CompaniesComparison:
+    """Which risks two companies both describe, and which only one of them does.
+
+    The report asked for as `first` is answered as `first`. Like the comparison
+    of two years, this is done in code, with no language model.
+    """
+    first_filing, second_filing = db.get(Filing, first), db.get(Filing, second)
+    if first_filing is None or second_filing is None:
+        raise HTTPException(404, "No such filing.")
+    if first_filing.id == second_filing.id:
+        raise HTTPException(400, "Pick two different reports.")
+    if {first_filing.form_type, second_filing.form_type} != {ANNUAL_REPORT}:
+        raise HTTPException(400, "Risk Factors can only be compared between annual reports (10-K).")
+    first_company = db.get_one(Company, first_filing.company_id)
+    second_company = db.get_one(Company, second_filing.company_id)
+    if first_company.id == second_company.id:
+        raise HTTPException(
+            400,
+            f"Both reports are {readable_name(first_company.name)}’s. To compare two years of one "
+            "company, use “Compare Risk Factors between years” on its page.",
+        )
+    first_section, first_lines = _risk_factors_of(db, first_company, first_filing)
+    second_section, second_lines = _risk_factors_of(db, second_company, second_filing)
+
+    compared = compare_companies(first_lines, second_lines)
+    return CompaniesComparison(
+        first=_company_out(first_company, first_filing, first_section, compared.first),
+        second=_company_out(second_company, second_filing, second_section, compared.second),
+        summary=CompaniesSummary(
+            shared=len(compared.shared),
+            only_first=len(compared.only_first),
+            only_second=len(compared.only_second),
+        ),
+        shared=[
+            SharedRiskOut(
+                first=_company_risk_out(pair.first, first_section),
+                second=_company_risk_out(pair.second, second_section),
+                score=pair.score,
+                shared_words=pair.shared_words,
+            )
+            for pair in compared.shared
+        ],
+        only_first=[_company_risk_out(risk, first_section) for risk in compared.only_first],
+        only_second=[_company_risk_out(risk, second_section) for risk in compared.only_second],
     )

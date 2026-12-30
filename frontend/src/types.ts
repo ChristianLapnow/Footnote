@@ -141,3 +141,33 @@ export interface RiskComparison {
   // In the order to show them: the biggest changes first, then minor edits, then unchanged.
   risks: ComparedRisk[]
 }
+
+/** One of two companies in a comparison, and the annual report it is compared by. */
+export interface ComparedCompany extends ComparedReport {
+  company_name: string
+  company_tickers: string[]
+  risks: number // how many risks its section was split into
+  has_headings: boolean // false when no headings were found: every paragraph then counts as a risk
+}
+
+export interface CompanyRisk extends RiskSide {
+  heading: string
+}
+
+/** A risk that both companies describe, in the words of each. */
+export interface SharedRisk {
+  first: CompanyRisk
+  second: CompanyRisk
+  score: number // how alike the two are, from 0 to 1
+  shared_words: string[] // the words the match rests on, the most telling first
+}
+
+/** The Risk Factors of two companies, set against each other. */
+export interface CompaniesComparison {
+  first: ComparedCompany
+  second: ComparedCompany
+  summary: { shared: number; only_first: number; only_second: number }
+  shared: SharedRisk[] // the strongest match first; a risk can be in more than one
+  only_first: CompanyRisk[] // in the order of the report, like only_second
+  only_second: CompanyRisk[]
+}

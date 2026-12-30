@@ -9,6 +9,8 @@ what this module looks for.
 import re
 from dataclasses import dataclass
 
+from app.ingest.html_text import RunInParagraph
+
 
 @dataclass
 class SectionText:
@@ -19,11 +21,13 @@ class SectionText:
 
 MDA = "Management's Discussion and Analysis of Financial Condition and Results of Operations"
 MARKET_RISK = "Quantitative and Qualitative Disclosures About Market Risk"
+# The one section, in both forms, whose run-in headings are put on lines of their own.
+RISK_FACTORS_TITLE = "Risk Factors"
 
 # The items of each form, in the order the form prescribes. (Dicts keep their order.)
 TEN_K_TITLES = {
     "Item 1": "Business",
-    "Item 1A": "Risk Factors",
+    "Item 1A": RISK_FACTORS_TITLE,
     "Item 1B": "Unresolved Staff Comments",
     "Item 1C": "Cybersecurity",
     "Item 2": "Properties",
@@ -57,7 +61,7 @@ TEN_Q_TITLES = {
     "Part I, Item 3": MARKET_RISK,
     "Part I, Item 4": "Controls and Procedures",
     "Part II, Item 1": "Legal Proceedings",
-    "Part II, Item 1A": "Risk Factors",
+    "Part II, Item 1A": RISK_FACTORS_TITLE,
     "Part II, Item 2": "Unregistered Sales of Equity Securities and Use of Proceeds",
     "Part II, Item 3": "Defaults Upon Senior Securities",
     "Part II, Item 4": "Mine Safety Disclosures",
@@ -110,9 +114,27 @@ def split_into_sections(paragraphs: list[str], form_type: str) -> list[SectionTe
         total = sum(len(text) for text in paragraphs)
         largest = max(sum(len(text) for text in section.paragraphs) for section in sections)
         if largest <= LARGEST_SECTION_LIMIT * total:
+            for section in sections:
+                if section.title == RISK_FACTORS_TITLE:
+                    section.paragraphs = _with_headings_apart(section.paragraphs)
             return sections
     # No usable headings: better one honest section than several wrong ones.
     return [SectionText(item="", title="Full document", paragraphs=paragraphs)]
+
+
+def _with_headings_apart(paragraphs: list[str]) -> list[str]:
+    """Give every heading that is printed at the start of its paragraph a line of its own.
+
+    Only done for Risk Factors, because that is the section the app splits at
+    its headings. The text of every other section stays as it is on screen.
+    """
+    lines: list[str] = []
+    for paragraph in paragraphs:
+        if isinstance(paragraph, RunInParagraph):
+            lines += [paragraph.heading, paragraph.body]
+        else:
+            lines.append(paragraph)
+    return lines
 
 
 def _find_headings(
