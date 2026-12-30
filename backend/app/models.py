@@ -128,3 +128,52 @@ class Question(Base):
     asked_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
     )
+
+
+class User(Base):
+    """A reader's account: a name they chose and a password. No email address is asked for."""
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(Text, unique=True)  # always in lower case
+    password_hash: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class UserSession(Base):
+    """One sign-in. (Called UserSession because SQLAlchemy has a Session of its own.)"""
+
+    __tablename__ = "sessions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # The reader's browser has the token. Only its hash is stored, so somebody
+    # who can read this table still cannot sign in as anybody.
+    token_hash: Mapped[str] = mapped_column(Text, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AttemptKind(StrEnum):
+    SIGN_IN = "sign_in"  # a password that was tried and not (yet) found to be right
+    SIGN_UP = "sign_up"  # an account that was made
+
+
+class AccountAttempt(Base):
+    """Something that is counted to limit it: a password that was tried, or a new account.
+
+    Rows are deleted after a day. The name and the address are keyed hashes,
+    which can be counted but not read, and a sign-up has neither.
+    """
+
+    __tablename__ = "account_attempts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(Text)
+    name_hash: Mapped[str | None] = mapped_column(Text)
+    address_hash: Mapped[str | None] = mapped_column(Text)
+    # Indexed because every count and every clean-up asks for a stretch of time.
+    at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )

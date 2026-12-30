@@ -12,7 +12,7 @@ def test_health_reports_ok_when_database_answers(client: TestClient) -> None:
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "database": "ok"}
+    assert response.json() == {"status": "ok", "database": "ok", "accounts": "on"}
 
 
 def test_health_reports_503_when_database_is_unreachable(client: TestClient) -> None:
@@ -31,4 +31,8 @@ def test_health_reports_503_when_database_is_unreachable(client: TestClient) -> 
     response = client.get("/health")
 
     assert response.status_code == 503
-    assert response.json() == {"status": "degraded", "database": "unavailable"}
+    assert response.json() == {
+        "status": "degraded",
+        "database": "unavailable",
+        "accounts": "on",
+    }

@@ -37,6 +37,10 @@ services:
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-ollama}
       ANSWER_PROVIDER: ${ANSWER_PROVIDER:-ollama}
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      # Accounts are off unless a server turns them on. The key is for local
+      # development only: a public server needs a random one of its own.
+      ACCOUNTS_ENABLED: ${ACCOUNTS_ENABLED:-true}
+      IP_HASH_KEY: ${IP_HASH_KEY:-local-development-only}
       # Check for code changes on a timer; file-change events do not cross
       # from Windows into the container.
       WATCHFILES_FORCE_POLLING: "true"

@@ -57,6 +57,19 @@ class Settings(BaseSettings):
     # caps how many are answered in 24 hours, across all visitors.
     max_questions_per_day: int = 100
 
+    # Whether readers can have an account. Off by default, so that a deployment never
+    # opens public sign-up without somebody choosing that. Docker Compose turns it on.
+    accounts_enabled: bool = False
+    # The key for the hashes under which usernames and network addresses of failed
+    # sign-ins are counted. There is no default: without it accounts do not work.
+    # Any long random text will do. Changing it only forgets the counts of the last day.
+    ip_hash_key: SecretStr = SecretStr("")
+    # True on a server that sits behind a proxy, such as Azure. The address a request
+    # comes from is then the proxy's own, and the visitor's is in a header it adds.
+    behind_proxy: bool = False
+    # Anybody can sign up, so this caps how many accounts are made in 24 hours.
+    max_signups_per_day: int = 20
+
     @property
     def answers_enabled(self) -> bool:
         """Whether this server answers questions at all.

@@ -10,10 +10,13 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.ai import EmbeddingNotConfigured
+from app.attempts import delete_old_attempts
 from app.config import get_settings
+from app.db import SessionLocal
 from app.ingest.pipeline import reset_interrupted_ingests
-from app.routes import ask, companies, compare, filings, health, search
+from app.routes import account, ask, companies, compare, filings, health, search
 from app.sec.client import EdgarNotConfigured, EdgarUnavailable
+from app.sessions import delete_expired_sessions
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -24,6 +27,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Runs once when the server starts (before `yield`) and once when it stops (after)."""
     try:
         reset_interrupted_ingests()
+        with SessionLocal() as db:
+            delete_expired_sessions(db)
+            delete_old_attempts(db)
+            db.commit()
     except SQLAlchemyError:
         # Still start: /health will then report that the database is unreachable.
         logger.warning("Could not reach the database at startup", exc_info=True)
@@ -41,7 +48,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origin_list,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["*"],
 )
 
@@ -51,6 +58,7 @@ app.include_router(filings.router)
 app.include_router(search.router)
 app.include_router(ask.router)
 app.include_router(compare.router)
+app.include_router(account.router)
 
 
 # Problems with the services we depend on can surface in any endpoint, so they
