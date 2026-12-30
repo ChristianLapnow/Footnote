@@ -72,18 +72,24 @@ export function CompareCompaniesPage() {
   const id = useId() // ties each label to its select
   const [searchParams, setSearchParams] = useSearchParams()
   const otherSymbol = (searchParams.get('with') ?? '').toUpperCase()
-  // What the reader has chosen since the last Compare. Empty means "as the address says".
+  // What the reader has chosen since the address last changed. Empty means "as the address says".
   const [picked, setPicked] = useState<{ report?: string; other?: string }>({})
-  // The Back button can change the other company. A report picked for the one before is not its own.
-  const [pickedFor, setPickedFor] = useState(otherSymbol)
-  if (pickedFor !== otherSymbol) {
-    setPickedFor(otherSymbol)
-    setPicked({ report: picked.report })
+  // The Back button changes the address too. The lists then name the reports it names, not picks
+  // made for the address before.
+  const address = searchParams.toString()
+  const [pickedAt, setPickedAt] = useState(address)
+  if (pickedAt !== address) {
+    setPickedAt(address)
+    setPicked({})
   }
   // Count the presses that change nothing in the address, so pressing again after a failure
   // asks again. Counting the others too would repeat the request the address still names.
   const [otherAttempt, setOtherAttempt] = useState(0)
   const [attempt, setAttempt] = useState(0)
+  // The two reports Compare was last pressed for, and how many presses there have been.
+  const [pressed, setPressed] = useState({ pair: '', count: 0 })
+  // Reports found to be ready since the companies were looked up: opened in another tab, say.
+  const [nowReady, setNowReady] = useState<number[]>([])
   const resultHeading = useRef<HTMLHeadingElement>(null)
 
   const lookup = useAnswer(symbol, () => getCompany(symbol))
@@ -95,8 +101,10 @@ export function CompareCompaniesPage() {
   const otherLookup = useAnswer(otherKey, () => getCompany(otherSymbol))
   const other = otherLookup?.result ?? null
 
-  const reports = company === null ? [] : annualReports(company)
-  const otherReports = other === null ? [] : annualReports(other)
+  const upToDate = (filing: Filing): Filing =>
+    nowReady.includes(filing.id) ? { ...filing, status: 'ready' } : filing
+  const reports = company === null ? [] : annualReports(company).map(upToDate)
+  const otherReports = other === null ? [] : annualReports(other).map(upToDate)
   const reportId = idFrom(searchParams.get('report'))
   const otherId = idFrom(searchParams.get('other'))
   const report = reports.find((filing) => filing.id === reportId)
@@ -109,10 +117,22 @@ export function CompareCompaniesPage() {
   const unprocessed =
     company !== null && other !== null && report !== undefined && otherReport !== undefined
       ? [
-          { name: company.name, filing: report },
-          { name: other.name, filing: otherReport },
+          { ticker: symbol, name: company.name, filing: report },
+          { ticker: otherSymbol, name: other.name, filing: otherReport },
         ].filter(({ filing }) => filing.status !== 'ready')
       : []
+  // It may have been opened since this page looked, so pressing Compare looks again. That is
+  // a request of its own: asking `lookup` again would take the form away while it runs.
+  const checkKey =
+    unprocessed.length > 0 && pressed.pair === `${reportId}-${otherId}`
+      ? `${pressed.pair}-${pressed.count}`
+      : null
+  const check = useAnswer(checkKey, async () => {
+    const found = await Promise.all(unprocessed.map(({ ticker }) => getCompany(ticker)))
+    const ready = found.flatMap(annualReports).filter((filing) => filing.status === 'ready')
+    setNowReady((known) => [...known, ...ready.map((filing) => filing.id)])
+  })
+  const checking = checkKey !== null && check === null
   const compareKey =
     asked && !unknownReport && unprocessed.length === 0
       ? `${reportId}-${otherId}-${attempt}`
@@ -143,9 +163,11 @@ export function CompareCompaniesPage() {
   }
 
   function findOther(found: string) {
-    // The reports in the address belong to the company that was named before, so they go.
-    setSearchParams({ with: found })
-    setPicked({})
+    // The other report belongs to the company that was named before, so it goes, from the
+    // address and from what was picked. The report of the page's own company stays.
+    const own = picked.report ?? report?.id
+    setSearchParams(own === undefined ? { with: found } : { with: found, report: String(own) })
+    setPicked({ report: picked.report })
     if (found === otherSymbol) setOtherAttempt((count) => count + 1)
   }
 
@@ -161,6 +183,7 @@ export function CompareCompaniesPage() {
       { replace: unchanged },
     )
     setPicked({})
+    setPressed(({ count }) => ({ pair: `${chosen}-${otherChosen}`, count: count + 1 }))
     if (unchanged) setAttempt((count) => count + 1)
   }
 
@@ -248,7 +271,19 @@ export function CompareCompaniesPage() {
         </p>
       )}
 
-      {unprocessed.length > 0 && (
+      {checking && (
+        <p className="notice compare__notice" role="status">
+          Checking whether the text is ready…
+        </p>
+      )}
+
+      {check?.error !== undefined && (
+        <p className="notice notice--error compare__notice" role="alert">
+          {check.error}
+        </p>
+      )}
+
+      {unprocessed.length > 0 && !checking && check?.error === undefined && (
         <div className="notice compare__notice" role="alert">
           {unprocessed.map(({ name, filing }) => (
             <p key={filing.id}>
@@ -341,8 +376,7 @@ function Result({
       ) : (
         <>
           <p className="compare__order">
-            Strongest match first. A risk that matches several of the other company’s is shown with
-            each of them.
+            Strongest match first. A risk can appear in more than one match.
           </p>
           <ol className="risks" aria-labelledby={`${id}-shared`}>
             {result.shared.map((pair, index) => (

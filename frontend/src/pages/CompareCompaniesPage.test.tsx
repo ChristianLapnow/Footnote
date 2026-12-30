@@ -5,6 +5,7 @@ import { expect, test } from 'vitest'
 import { AppRoutes } from '../App'
 import { COMPANIES_COMPARISON, NIKE, UNITED } from '../test/data'
 import { jsonResponse, mockApi, renderApp, renderAt, requestsMade } from '../test/helpers'
+import type { Company } from '../types'
 
 const PAGE = '/company/UAL/compare-companies'
 const COMPARED = `${PAGE}?with=NKE&report=49&other=71`
@@ -438,4 +439,275 @@ test('a link that names a report of neither company sends nothing and says so', 
     'This link names a report that is not in the lists. Pick a report of each company.',
   )
   expect(requestsMade(api).filter((request) => request.includes('/compare/'))).toEqual([])
+})
+
+/** A company as the API lists it once every one of its reports has been processed. */
+function processed(company: Company): Company {
+  return {
+    ...company,
+    filings: company.filings.map((filing) => ({ ...filing, status: 'ready' as const })),
+  }
+}
+
+const UNPROCESSED = `${PAGE}?with=NKE&report=53&other=72`
+const COMPARE_53_72 = 'GET /compare/risk-factors/companies?first=53&second=72'
+
+test('reports processed in another tab are compared when Compare is pressed, without a reload', async () => {
+  const user = userEvent.setup()
+  let united: Company = UNITED
+  let nike: () => Response | Promise<Response> = () => jsonResponse(NIKE)
+  const api = mockApi({
+    'GET /companies/UAL': () => jsonResponse(united),
+    'GET /companies/NKE': () => nike(),
+    [COMPARE_53_72]: COMPANIES_COMPARISON,
+  })
+  renderApp(UNPROCESSED)
+  const lookups = () => requestsMade(api).filter((request) => request.includes('/companies/'))
+
+  // Opening the address only names what is missing.
+  expect(await screen.findAllByRole('link', { name: 'Open it' })).toHaveLength(2)
+  expect(lookups()).toEqual(['GET /companies/UAL', 'GET /companies/NKE'])
+  expect(requestsMade(api)).not.toContain(COMPARE_53_72)
+
+  let arrive: (response: Response) => void = () => {}
+  united = processed(UNITED)
+  nike = () => new Promise<Response>((resolve) => (arrive = resolve))
+  const button = screen.getByRole('button', { name: 'Compare' })
+  await user.click(button)
+
+  // While the page finds out, the form, the choices and the reader's place all stay.
+  expect(await screen.findByText('Checking whether the text is ready…')).toHaveAttribute(
+    'role',
+    'status',
+  )
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.queryByText(/^Looking up/)).toBeNull()
+  expect(button).toHaveFocus()
+  const ours = screen.getByRole('combobox', { name: 'United Airlines Holdings, Inc.' })
+  const theirs = screen.getByRole('combobox', { name: 'Nike, Inc.' })
+  expect(ours).toHaveDisplayValue('2024 annual report (not processed yet)')
+  expect(theirs).toHaveDisplayValue('2024 annual report (not processed yet)')
+
+  arrive(jsonResponse(processed(NIKE)))
+  expect(await screen.findByRole('list', { name: 'Risks both describe' })).toBeVisible()
+  expect(ours).toHaveDisplayValue('2024 annual report')
+  expect(theirs).toHaveDisplayValue('2024 annual report')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(requestsMade(api).filter((request) => request === COMPARE_53_72)).toHaveLength(1)
+
+  // Now that both are known to be ready, nothing needs finding out again.
+  await user.click(button)
+  await waitFor(() =>
+    expect(requestsMade(api).filter((request) => request === COMPARE_53_72)).toHaveLength(2),
+  )
+  expect(lookups()).toHaveLength(4)
+})
+
+test('a report that is still not processed is named again, and each press of Compare asks again', async () => {
+  const user = userEvent.setup()
+  const api = mockApi(BOTH)
+  renderApp(`${PAGE}?with=NKE&report=49&other=72`)
+  await screen.findByRole('alert')
+
+  for (const lookups of [2, 3]) {
+    await user.click(screen.getByRole('button', { name: 'Compare' }))
+    await waitFor(() =>
+      expect(requestsMade(api).filter((request) => request === 'GET /companies/NKE')).toHaveLength(
+        lookups,
+      ),
+    )
+    const notice = await screen.findByRole('alert')
+    expect(notice).toHaveTextContent('The 2024 annual report of Nike, Inc. has not been processed')
+    expect(within(notice).getByRole('link', { name: 'Open it' })).toBeVisible()
+  }
+  // United's report was ready all along, so there was nothing to find out about it.
+  expect(requestsMade(api).filter((request) => request === 'GET /companies/UAL')).toHaveLength(1)
+  expect(requestsMade(api).filter((request) => request.includes('/compare/'))).toEqual([])
+})
+
+test('when finding out whether a report is ready fails, the page says so and can be asked again', async () => {
+  const user = userEvent.setup()
+  let nike = () => jsonResponse(NIKE)
+  mockApi({
+    'GET /companies/UAL': UNITED,
+    'GET /companies/NKE': () => nike(),
+    'GET /compare/risk-factors/companies?first=49&second=72': COMPANIES_COMPARISON,
+  })
+  renderApp(`${PAGE}?with=NKE&report=49&other=72`)
+  await screen.findByRole('alert')
+
+  nike = () => jsonResponse({ detail: 'The database is not answering.' }, 503)
+  await user.click(screen.getByRole('button', { name: 'Compare' }))
+  await waitFor(() =>
+    expect(screen.getByRole('alert')).toHaveTextContent('The database is not answering.'),
+  )
+  expect(screen.getByRole('combobox', { name: 'Nike, Inc.' })).toHaveDisplayValue(
+    '2024 annual report (not processed yet)',
+  )
+
+  nike = () => jsonResponse(processed(NIKE))
+  await user.click(screen.getByRole('button', { name: 'Compare' }))
+  expect(await screen.findByRole('list', { name: 'Risks both describe' })).toBeVisible()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('what is found out about one choice is not shown under a newer one', async () => {
+  const user = userEvent.setup()
+  let arrive: (response: Response) => void = () => {}
+  let nike: () => Response | Promise<Response> = () => jsonResponse(NIKE)
+  const api = mockApi({
+    'GET /companies/UAL': UNITED,
+    'GET /companies/NKE': () => nike(),
+    [COMPARE_49_71]: COMPANIES_COMPARISON,
+  })
+  renderApp(`${PAGE}?with=NKE&report=49&other=72`)
+  await screen.findByRole('alert')
+  nike = () => new Promise<Response>((resolve) => (arrive = resolve))
+  await user.click(screen.getByRole('button', { name: 'Compare' }))
+  await screen.findByText('Checking whether the text is ready…')
+
+  await user.selectOptions(
+    screen.getByRole('combobox', { name: 'Nike, Inc.' }),
+    '2025 annual report',
+  )
+  await user.click(screen.getByRole('button', { name: 'Compare' }))
+  // Two ready reports are compared at once, whatever the page is still waiting for.
+  expect(await screen.findByRole('list', { name: 'Risks both describe' })).toBeVisible()
+  expect(screen.queryByText('Checking whether the text is ready…')).toBeNull()
+
+  arrive(jsonResponse({ detail: 'The database is not answering.' }, 503))
+  await new Promise((resolve) => setTimeout(resolve, 50)) // long enough for the page to hear it
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByRole('list', { name: 'Risks both describe' })).toBeVisible()
+  expect(requestsMade(api).filter((request) => request === 'GET /companies/NKE')).toHaveLength(2)
+})
+
+test('leaving an unprocessed report for a ready one looks no company up again', async () => {
+  const user = userEvent.setup()
+  const api = mockApi({ ...BOTH, [COMPARE_49_71]: COMPANIES_COMPARISON })
+  renderApp(`${PAGE}?with=NKE&report=49&other=72`)
+  await screen.findByRole('alert')
+
+  await user.selectOptions(
+    screen.getByRole('combobox', { name: 'Nike, Inc.' }),
+    '2025 annual report',
+  )
+  await user.click(screen.getByRole('button', { name: 'Compare' }))
+
+  expect(await screen.findByRole('list', { name: 'Risks both describe' })).toBeVisible()
+  expect(requestsMade(api).filter((request) => request.includes('/companies/'))).toEqual([
+    'GET /companies/UAL',
+    'GET /companies/NKE',
+  ])
+})
+
+test('naming another company keeps the report compared last, drops the other one, and compares nothing', async () => {
+  const user = userEvent.setup()
+  const withNike = 'GET /compare/risk-factors/companies?first=57&second=71'
+  const withDelta = 'GET /compare/risk-factors/companies?first=57&second=171'
+  const api = mockApi({
+    ...BOTH,
+    'GET /companies/DAL': DELTA,
+    [withNike]: COMPANIES_COMPARISON,
+    [withDelta]: COMPANIES_COMPARISON,
+  })
+  renderWithBack(`${PAGE}?with=NKE&report=57&other=71`)
+  await screen.findByRole('list', { name: 'Risks both describe' })
+  const comparisons = () => requestsMade(api).filter((request) => request.includes('/compare/'))
+  const ours = () => screen.getByRole('combobox', { name: 'United Airlines Holdings, Inc.' })
+
+  await pickOther(user, 'DAL')
+  expect(await screen.findByLabelText('Delta Air Lines, Inc.')).toHaveDisplayValue(
+    '2025 annual report',
+  )
+  expect(ours()).toHaveDisplayValue('2023 annual report')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(comparisons()).toEqual([withNike])
+
+  await user.click(screen.getByRole('button', { name: 'Compare' }))
+  await screen.findByRole('list', { name: 'Risks both describe' })
+  expect(comparisons()).toEqual([withNike, withDelta])
+
+  // One step back is Delta without a comparison, and two are the comparison with Nike.
+  await user.click(screen.getByRole('button', { name: 'Back in the browser' }))
+  await waitFor(() => expect(screen.queryByRole('list')).toBeNull())
+  expect(ours()).toHaveDisplayValue('2023 annual report')
+  await user.click(screen.getByRole('button', { name: 'Back in the browser' }))
+  expect(await screen.findByRole('list', { name: 'Risks both describe' })).toBeVisible()
+  expect(screen.getByRole('combobox', { name: 'Nike, Inc.' })).toBeVisible()
+  expect(ours()).toHaveDisplayValue('2023 annual report')
+})
+
+test('naming another company keeps a report that was only picked in the list', async () => {
+  const user = userEvent.setup()
+  const api = mockApi({ ...BOTH, 'GET /companies/DAL': DELTA })
+  renderApp(`${PAGE}?with=NKE`)
+
+  await user.selectOptions(
+    await screen.findByLabelText('United Airlines Holdings, Inc.'),
+    '2023 annual report',
+  )
+  await pickOther(user, 'DAL')
+
+  await screen.findByLabelText('Delta Air Lines, Inc.')
+  expect(screen.getByLabelText('United Airlines Holdings, Inc.')).toHaveDisplayValue(
+    '2023 annual report',
+  )
+  expect(requestsMade(api).filter((request) => request.includes('/compare/'))).toEqual([])
+})
+
+// The list is what tells the reader which year is compared, so after Back it has to name the
+// report in the address, whatever was picked in it meanwhile.
+const COMPARED_57 = `${PAGE}?with=NKE&report=57&other=71`
+const COMPARE_57_71 = 'GET /compare/risk-factors/companies?first=57&second=71'
+const ours = () => screen.getByRole('combobox', { name: 'United Airlines Holdings, Inc.' })
+
+test('going back names the report compared, not one picked before naming another company', async () => {
+  const user = userEvent.setup()
+  mockApi({ ...BOTH, 'GET /companies/DAL': DELTA, [COMPARE_57_71]: COMPANIES_COMPARISON })
+  renderWithBack(COMPARED_57)
+  await screen.findByRole('list', { name: 'Risks both describe' })
+
+  await user.selectOptions(ours(), '2025 annual report')
+  await pickOther(user, 'DAL')
+  await screen.findByLabelText('Delta Air Lines, Inc.')
+  expect(ours()).toHaveDisplayValue('2025 annual report')
+
+  await user.click(screen.getByRole('button', { name: 'Back in the browser' }))
+  expect(await screen.findByRole('list', { name: 'Risks both describe' })).toBeVisible()
+  expect(ours()).toHaveDisplayValue('2023 annual report')
+})
+
+test('going back names the report compared, not one picked after naming another company', async () => {
+  const user = userEvent.setup()
+  mockApi({ ...BOTH, 'GET /companies/DAL': DELTA, [COMPARE_57_71]: COMPANIES_COMPARISON })
+  renderWithBack(COMPARED_57)
+  await screen.findByRole('list', { name: 'Risks both describe' })
+
+  await pickOther(user, 'DAL')
+  await screen.findByLabelText('Delta Air Lines, Inc.')
+  await user.selectOptions(ours(), '2025 annual report')
+
+  await user.click(screen.getByRole('button', { name: 'Back in the browser' }))
+  expect(await screen.findByRole('list', { name: 'Risks both describe' })).toBeVisible()
+  expect(ours()).toHaveDisplayValue('2023 annual report')
+})
+
+test('going back to other reports of the same two companies names the ones compared', async () => {
+  const user = userEvent.setup()
+  mockApi({
+    ...BOTH,
+    [COMPARE_49_71]: COMPANIES_COMPARISON,
+    [COMPARE_57_71]: COMPANIES_COMPARISON,
+  })
+  renderWithBack(COMPARED_57)
+  await screen.findByRole('list', { name: 'Risks both describe' })
+  await user.selectOptions(ours(), '2025 annual report')
+  await user.click(screen.getByRole('button', { name: 'Compare' }))
+  await screen.findByRole('list', { name: 'Risks both describe' })
+
+  await user.selectOptions(ours(), '2024 annual report (not processed yet)')
+  await user.click(screen.getByRole('button', { name: 'Back in the browser' }))
+  expect(await screen.findByRole('list', { name: 'Risks both describe' })).toBeVisible()
+  expect(ours()).toHaveDisplayValue('2023 annual report')
 })
