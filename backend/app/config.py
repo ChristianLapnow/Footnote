@@ -1,8 +1,9 @@
 """Application settings, read from environment variables.
 
 Every setting has a default that works with `docker compose up`, so the app
-starts without any configuration. Two things have no usable default, because
-they are yours alone: the contact email for the SEC and the embedding API key.
+starts without any configuration. Three things have no usable default, because
+they are yours alone: the contact email for the SEC, the embedding API key, and
+the key that visitors' addresses are hashed with, which accounts need.
 Real values come from environment variables and are never written in code.
 """
 

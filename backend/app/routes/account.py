@@ -5,8 +5,9 @@ Wherever a password is asked for, the same steps follow in the same order:
 1. Count the attempt, or refuse it, before the password is looked at.
 2. Read the stored hash, and let go of the database connection.
 3. Check the password. This is slow on purpose, which is why step 2 lets go.
+   If it is right, the count of step 1 starts again.
 4. Lock the user's row and look again: the password may have been changed, or
-   the account deleted, while step 3 was busy. Only then save anything.
+   the account deleted, while step 3 was busy. Only then do what was asked.
 """
 
 import re
@@ -30,6 +31,7 @@ from app.attempts import (
     record_sign_in_attempt,
     record_sign_up,
     sign_ups_today,
+    take_back_attempt,
 )
 from app.config import get_settings
 from app.db import DbSession
@@ -132,7 +134,7 @@ def check_password(
     db: Session, username: str, password: str, address: str
 ) -> CheckedPassword | None:
     """Steps 1 to 3 above. None if the password is wrong or there is no such user."""
-    record_sign_in_attempt(db, username, address)
+    attempt_id = record_sign_in_attempt(db, username, address)
     found = None
     # Any text can arrive here, also text that PostgreSQL cannot store and would
     # fail on. A name that breaks the rule belongs to nobody.
@@ -141,14 +143,33 @@ def check_password(
         found = db.execute(query).first()
         db.rollback()  # lets go of the database connection
     stored = found.password_hash if found else None
-    if verify_password(stored, password) and found:
-        return CheckedPassword(found.id, found.password_hash)
-    return None
+    try:
+        is_right = verify_password(stored, password)
+    except ServerBusy:
+        take_back_attempt(db, attempt_id)  # nobody looked at the password, so it was not wrong
+        db.commit()
+        raise
+    if not is_right or found is None:
+        return None
+    # Saved at once, not with the rest: whatever happens next, this password was right.
+    clear_sign_in_attempts(db, username, address)
+    db.commit()
+    return CheckedPassword(found.id, found.password_hash)
 
 
-def lock_user(db: Session, user_id: int) -> User | None:
-    """The user as stored now. Nobody else can change or delete it until the next commit."""
-    return db.get(User, user_id, with_for_update=True)
+def lock_user(db: Session, checked: CheckedPassword) -> User | None:
+    """Step 4: the user as stored now. Nobody else can change or delete it until the next commit.
+
+    The caller compares the hash with the one that was checked: another hash means
+    another password. The exception is a hash made with older settings. A sign-in at
+    the same moment may have replaced it by a new hash of the same password, and
+    only checking again can tell, so the reader is asked to send it again.
+    """
+    user = db.get(User, checked.user_id, with_for_update=True)
+    has_changed = user is not None and user.password_hash != checked.password_hash
+    if has_changed and needs_rehash(checked.password_hash):
+        raise HTTPException(409, "This account was changed at the same moment. Try again.")
+    return user
 
 
 def confirm_password(
@@ -163,7 +184,7 @@ def confirm_password(
 
 def lock_confirmed_user(db: Session, checked: CheckedPassword) -> User:
     """Step 4 for somebody who is signed in already."""
-    user = lock_user(db, checked.user_id)
+    user = lock_user(db, checked)
     if user is None:
         raise sign_in_ended()
     if user.password_hash != checked.password_hash:
@@ -220,11 +241,10 @@ def sign_in(body: Credentials, db: DbSession, address: VisitorAddress) -> SignIn
         # follow, because it is the only one at which the password is known.
         new_hash = hash_password(body.password)
 
-    user = lock_user(db, checked.user_id)
+    user = lock_user(db, checked)
     if user is None or user.password_hash != checked.password_hash:
         raise HTTPException(401, SIGN_IN_REFUSED)
     user.password_hash = new_hash
-    clear_sign_in_attempts(db, username, address)
     delete_expired_sessions(db)
     token, expires_at = start_session(db, user.id)
     db.commit()
@@ -239,11 +259,8 @@ def sign_out(user: SignedIn, db: DbSession) -> None:
 
 
 @router.get("/account")
-def get_account(user: SignedIn, db: DbSession) -> AccountOut:
-    account = db.get(User, user.id)
-    if account is None:  # deleted a moment ago, by another request
-        raise sign_in_ended()
-    return AccountOut(username=account.username, created_at=account.created_at)
+def get_account(user: SignedIn) -> AccountOut:
+    return AccountOut(username=user.username, created_at=user.created_at)
 
 
 @router.post("/account/password", status_code=204)
@@ -263,7 +280,6 @@ def change_password(
     new_hash = hash_password(body.new_password)
 
     lock_confirmed_user(db, checked).password_hash = new_hash
-    clear_sign_in_attempts(db, user.username, address)
     end_other_sessions(db, user)
     db.commit()
 

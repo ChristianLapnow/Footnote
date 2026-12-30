@@ -61,6 +61,12 @@ def test_an_accent_typed_in_one_piece_or_in_two_is_the_same_password() -> None:
     assert verify_password(hash_password(in_two), in_one_piece) is True
 
 
+def test_only_accents_are_written_in_the_same_way_and_nothing_else_changes() -> None:
+    # The form NFKC would also turn "\ufb01" into "fi" and "\u00b2" into "2". Changing to it
+    # later would lock out everybody whose password has such a character.
+    assert normalised("\ufb01ve m\u00b2 of \uff21") == "\ufb01ve m\u00b2 of \uff21"
+
+
 def test_half_of_an_emoji_in_a_password_is_no_reason_to_fail() -> None:
     # JSON can carry half of a two-part character, which UTF-8 has no bytes for.
     password = GOOD + "\ud83d"

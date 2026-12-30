@@ -55,12 +55,13 @@ def _take_turns(db: Session) -> None:
     db.execute(select(func.pg_advisory_xact_lock(ATTEMPTS_LOCK)))
 
 
-def record_sign_in_attempt(db: Session, username: str, address: str) -> None:
+def record_sign_in_attempt(db: Session, username: str, address: str) -> int:
     """Write down that a password is about to be checked, or raise TooManyAttempts.
 
     This comes before the check, so an attempt counts as wrong until the
     password turns out to be right. An attempt that is refused is not written
-    down: trying again too early does not make the wait longer.
+    down: trying again too early does not make the wait longer. Returns the id of
+    the attempt, for take_back_attempt.
     """
     name_hash, address_hash = _keyed_hash(username), _keyed_hash(address)
     _take_turns(db)
@@ -77,13 +78,22 @@ def record_sign_in_attempt(db: Session, username: str, address: str) -> None:
     too_many = (
         earlier.for_name >= MOST_FOR_ONE_NAME or earlier.from_address >= MOST_FROM_ONE_ADDRESS
     )
-    if not too_many:
-        db.add(
-            AccountAttempt(kind=AttemptKind.SIGN_IN, name_hash=name_hash, address_hash=address_hash)
-        )
-    db.commit()  # lets go of the lock and of the database connection
     if too_many:
+        db.commit()  # keeps what was tidied up, and lets go of the lock
         raise TooManyAttempts
+    attempt = AccountAttempt(
+        kind=AttemptKind.SIGN_IN, name_hash=name_hash, address_hash=address_hash
+    )
+    db.add(attempt)
+    db.flush()  # sends the new row, which gives it its id
+    attempt_id = attempt.id
+    db.commit()  # lets go of the lock and of the database connection
+    return attempt_id
+
+
+def take_back_attempt(db: Session, attempt_id: int) -> None:
+    """The password was not checked after all, so this attempt counts for nothing."""
+    db.execute(delete(AccountAttempt).where(AccountAttempt.id == attempt_id))
 
 
 def clear_sign_in_attempts(db: Session, username: str, address: str) -> None:

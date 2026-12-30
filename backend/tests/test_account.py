@@ -53,6 +53,11 @@ def sign_in(client: TestClient, username: str = "ann", password: str = PASSWORD)
     return client.post("/session", json={"username": username, "password": password})
 
 
+def sign_in_with_token(client: TestClient, token: str) -> httpx2.Response:
+    """Sign in, for tests that try several requests in turn. It does not need the token."""
+    return sign_in(client)
+
+
 def bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
@@ -643,6 +648,28 @@ def test_an_account_that_was_deleted_in_the_meantime_ends_the_sign_in(
 
     assert response.status_code == 401
     assert response.json()["detail"] == SIGN_IN_ENDED
+
+
+@pytest.mark.parametrize("overlapping", [sign_in_with_token, change_password, delete_account])
+def test_a_right_password_is_never_called_wrong_when_a_sign_in_renews_its_hash(
+    client: TestClient,
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    overlapping: Callable[[TestClient, str], httpx2.Response],
+) -> None:
+    # After the hash settings were made stronger, the first sign-in stores a new hash of the
+    # same password. To a request that checked the old one, it looks like another password.
+    token = new_user(client)
+    older = PasswordHasher(time_cost=1, memory_cost=8192, parallelism=1).hash(PASSWORD)
+    db.execute(update(User).values(password_hash=older))
+    db.commit()
+    right_after_the_next_check(monkeypatch, lambda: sign_in(client).raise_for_status())
+
+    response = overlapping(client, token)
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "This account was changed at the same moment. Try again."
+    assert overlapping(client, token).is_success
 
 
 def wait_until_somebody_waits_for_a_lock() -> None:

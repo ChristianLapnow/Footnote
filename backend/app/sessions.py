@@ -23,6 +23,7 @@ SESSION_LIFETIME = timedelta(hours=24)
 class SignedInUser:
     id: int
     username: str
+    created_at: datetime
     session_id: int  # which of the user's sign-ins this request came with
 
 
@@ -46,14 +47,16 @@ def start_session(db: Session, user_id: int) -> tuple[str, datetime]:
 def find_session(db: Session, token: str) -> SignedInUser | None:
     """Whose token this is, or None if it is unknown, signed out or expired."""
     found = db.execute(
-        select(User.id, User.username, UserSession.id.label("session_id"))
+        select(User.id, User.username, User.created_at, UserSession.id.label("session_id"))
         .join(UserSession, UserSession.user_id == User.id)
         .where(
             UserSession.token_hash == _token_hash(token),
             UserSession.expires_at > datetime.now(UTC),
         )
     ).first()
-    return SignedInUser(found.id, found.username, found.session_id) if found else None
+    if found is None:
+        return None
+    return SignedInUser(found.id, found.username, found.created_at, found.session_id)
 
 
 def end_session(db: Session, user: SignedInUser) -> None:

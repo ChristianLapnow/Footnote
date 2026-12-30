@@ -14,9 +14,11 @@ from sqlalchemy.orm import Session
 from app import passwords
 from app.config import get_settings
 from app.models import AccountAttempt, AttemptKind, User
+from app.routes import account
 from tests.test_account import (
     PASSWORD,
     CountingHasher,
+    all_places_taken,
     change_password,
     count,
     delete_account,
@@ -234,6 +236,33 @@ def test_a_new_password_that_breaks_a_rule_does_not_count_as_a_wrong_one(
     token = new_user(client)
 
     assert change_password(client, token, new_password="short").status_code == 400
+
+    assert wrong_passwords_counted(db) == 0
+
+
+def test_a_busy_server_does_not_count_as_a_wrong_password(client: TestClient, db: Session) -> None:
+    token = new_user(client)
+
+    with all_places_taken():
+        for _ in range(4):  # 12 requests, and nobody looked at any of the passwords
+            assert sign_in(client).status_code == 503
+            assert change_password(client, token).status_code == 503
+            assert delete_account(client, token).status_code == 503
+
+    assert wrong_passwords_counted(db) == 0
+    assert sign_in(client).status_code == 200
+
+
+def test_a_right_password_does_not_count_when_the_server_is_busy_after_it(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def nobody_gets_a_place(password: str) -> str:
+        raise passwords.ServerBusy
+
+    token = new_user(client)
+    monkeypatch.setattr(account, "hash_password", nobody_gets_a_place)
+
+    assert change_password(client, token).status_code == 503
 
     assert wrong_passwords_counted(db) == 0
 
