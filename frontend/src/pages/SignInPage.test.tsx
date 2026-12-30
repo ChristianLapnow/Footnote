@@ -328,6 +328,29 @@ test.each([
   expect(getSignIn()?.username).toBe('bob')
 })
 
+test.each([
+  ['first', [0, 1]],
+  ['last', [1, 0]],
+])('a sign-in that worked is kept when the one sent after it failed, answered %s', async (_when, order) => {
+  const waiting: ((response: Response) => void)[] = []
+  mockApi({ 'POST /session': () => new Promise<Response>((resolve) => waiting.push(resolve)) })
+  for (let sent = 0; sent < 2; sent++) {
+    cleanup() // the reader leaves the form while the server is still busy with it
+    renderApp('/sign-in')
+    await signInAs('ann')
+  }
+
+  const answers = [
+    jsonResponse(ANNS_SESSION),
+    jsonResponse({ detail: 'The server is busy. Try again in a moment.' }, 503),
+  ]
+  for (const number of order) {
+    await act(async () => waiting[number](answers[number]))
+  }
+
+  expect(getSignIn()?.username).toBe('ann')
+})
+
 test('a device whose clock is days ahead is told so, instead of nothing happening', async () => {
   mockApi({ 'POST /session': { ...ANNS_SESSION, expires_at: '2020-01-01T12:00:00Z' } })
   renderApp('/sign-in')

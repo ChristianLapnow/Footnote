@@ -18,9 +18,11 @@ interface AccountFormProps {
   children: ReactNode // the line under the form, with the way to the other page
 }
 
-// How often a form was sent since the page was loaded. A slow server can answer the first
-// one after the second, and then the reader's last word counts, not the server's.
+// How often a form was sent since the page was loaded, and which one signed the reader in.
+// A slow server can answer the first one after the second. If both worked, the one sent
+// last counts. If only one worked, that one does.
 let timesSent = 0
+let lastThatWorked = 0
 
 /** The form that signing in and signing up share: a username, a password, and back to where you were. */
 export function AccountForm({
@@ -60,7 +62,8 @@ export function AccountForm({
     // Phones and password managers like to add a space after a name. In a password, a space counts.
     send(username.trim(), password)
       .then((session) => {
-        if (mine !== timesSent) return // the reader left and sent another one since
+        if (mine < lastThatWorked) return // the reader left and sent another one since
+        lastThatWorked = mine
         rememberSignIn({
           username: session.username,
           token: session.token,
