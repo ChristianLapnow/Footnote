@@ -8,10 +8,12 @@ Management's Discussion and Analysis, and so on.
 **Live demo:** <https://footnotewebf89b77f0.z14.web.core.windows.net>. Ten Chicago-area companies
 are preloaded, for example `MCD`, `UAL` and `ABT`. The server sleeps while nobody is using it, so
 the first search can take up to a minute; the database is stopped between demos to save money, and
-the site cannot answer while it is.
+the site cannot answer while it is. **The live demo has phase 1 only:** search and reading. Asking
+questions and both comparisons are in this repository but have not been deployed yet, so for now
+they run on your own machine.
 
-The longer-term goal is to answer plain-English questions about a filing and cite the exact
-passages each answer came from. The project is built in phases:
+The goal is to answer plain-English questions about a filing and cite the exact passages each
+answer came from. The project is built in phases:
 
 | Phase | What it adds | Status |
 | --- | --- | --- |
@@ -27,20 +29,21 @@ every statement; clicking one opens the section and marks the passage it points 
 without a single valid citation is never shown. When the model finds no answer in those passages,
 the page says that the filing does not appear to answer the question.
 
-Answering runs on free models on your own machine, through [Ollama](https://ollama.com). The live
-demo has it turned off, and shows "Asking questions is available in the local demo." in place of
-the question box, so questions cannot run up a bill on the public site.
+Answering runs on free models on your own machine, through [Ollama](https://ollama.com). On a
+public site it is meant to stay turned off, so that questions cannot run up a bill. The page then
+shows "Asking questions is available in the local demo." in place of the question box.
 
 The second part of phase 2 compares the Risk Factors of two annual reports of one company. On a
 company's page, "Compare Risk Factors between years" lets you pick two years. The page lists the
 risks that were added, dropped or reworded, biggest change first, with the two wordings side by
 side and a link from each to its place in the filing. This is done in code, with no language
-model, so it costs nothing, gives the same result every time and works on the live demo too.
+model, so it costs nothing, gives the same result every time and will work on the live demo too
+once this version is deployed.
 
 The third part compares the Risk Factors of two companies. From a company's page you name another
 company and pick an annual report of each. The page lists the risks both describe, side by side,
 and then the risks only one of them describes. This is done in code as well, with no language
-model. The live demo does not have this comparison yet; it will come with the next deployment.
+model.
 
 ## How it fits together
 
@@ -128,7 +131,9 @@ Apart from one step that is done when a filing is stored, all of it is in
    line of its own ([sections.py](backend/app/ingest/sections.py)), in Risk Factors only, so it is
    then found like any other. On Chevron's annual report for 2025 the app found 3 risks before
    this was added and finds all 16 now. On Microsoft's newest annual report it went from 18 risks
-   to 36.
+   to 36. The report itself has 26: none of them were among the 18, and 23 are among the 36. The
+   other 13 are sub-headings and paragraphs taken for a risk. [Known limitations](#known-limitations)
+   has the count for four reports.
 
    The title of a group of risks, such as "Risks Related to Our Business", is not a risk and is
    left out. A title is a line of at most 100 characters that does not end like a sentence. It
@@ -200,10 +205,11 @@ wrong matches below are a model's judgement that nobody has checked:
 
 - The four pairs make 65 matches. They were read twice, and both readings find one plainly wrong
   (Microsoft's data centers with Nike's factories). More share only part of their subject.
-- At 0.12 there would be 40 more matches, about half of them wrong by the same kind of reading.
-  The price of 0.15 is that the correct ones among them are missed: Mondelez and ADM both fear
-  not finding skilled workers, but that pair scores 0.125, so the match is not made. A risk missed
-  this way that matches nothing else is shown as described by one company only.
+- At 0.12 there would be 103 matches. 40 of them are new pairs, about half of them wrong by the
+  same kind of reading, and 2 of the 65 are gone. The price of 0.15 is that the correct ones among
+  them are missed: Mondelez and ADM both fear not finding skilled workers, but that pair scores
+  0.125, so the match is not made. A risk missed this way that matches nothing else is shown as
+  described by one company only.
 - Three other pairs played no part in the choice: Apple and Disney, United and Hyatt, Verizon and
   CME. They were read once, also by an AI model, which judged 4 of 46 matches wrong. So expect
   more mistakes on companies the threshold was not chosen on. That count was made before `AI` was
@@ -303,7 +309,7 @@ searched until [reprocess.py](backend/app/reprocess.py) has embedded it again wi
 | --- | --- |
 | `ollama` (the default with Docker Compose) | Uses `qwen3:8b`, a 5.2 GB model that fits a graphics card with 8 GB of memory. `ANSWER_MODEL` names another |
 | `fake` | A canned answer quoting the first passage found. Enough to try the page without Ollama |
-| `off` (the default anywhere else) | No question is answered or searched for, so no question is ever sent to an embedding provider either. The page says asking is available in the local demo. This is what the live site runs with |
+| `off` (the default anywhere else) | No question is answered or searched for, so no question is ever sent to an embedding provider either. The page says asking is available in the local demo. A deployment made with `deploy-azure.ps1` runs with this, because the script sets no other |
 
 At most 100 questions are answered in any 24 hours (`MAX_QUESTIONS_PER_DAY`), counted across all
 visitors.
@@ -412,8 +418,10 @@ server error.
 (the list of risk headings) switched off, which is the answering code of `4ebe6fc`; nothing
 else under `backend/app` differs between the two. "After" is that function as it stands in
 `1af2db8`, which includes a later fix: the first version of the list could drop the last few
-risks of a long section, and the final one shortens headings instead. The saved runs do not
-record their commit themselves; it was noted by hand when each was started.
+risks of a long section, and the final one shortens headings instead. The files of these two runs
+do not record their commit; it was noted by hand when each was started. They were made before runs
+were kept in this repository, so they are not in `evaluation-results/`, and the two tables cannot be
+checked against them.
 
 | Measure | Before | After |
 | --- | --- | --- |
@@ -444,7 +452,7 @@ The seven questions that still fail:
 | --- | --- | --- |
 | CME | On which stock exchange can I buy the shares? | Cites Item 7, not Item 5 |
 | Abbott | How much would a big swing in foreign currencies change results? | Cites Items 1A and 8, not Item 7A or 7 |
-| CME | How many contracts trade on an average day? | The figure is not in the answer |
+| CME | How many contracts trade on an average day? | The one accepted wording, "28.1" (million), is not in the answer |
 | Mondelez | Which firm audits the company, and since when? | Names the firm, not the year |
 | Abbott | What were the main reasons results changed this year? | 3 of 7 themes |
 | ADM | What were the main reasons results changed this year? | 1 of 7 themes |
@@ -470,11 +478,16 @@ kept as it was published. No question failed with a model error in either new ru
 | **All (42)** | **34 (81%)** | **34 (81%)** |
 
 - **The score is one lower than the 35 published above.** The seven questions listed there fail
-  here too, in the same way. The eighth is about Motorola Solutions: "What are the company's main
-  lines of business, and what does each one sell?" The answer cites Items 8 and 7, not Item 1,
-  where the business is described.
+  here too. The eighth is about Motorola Solutions: "What are the company's main lines of
+  business, and what does each one sell?" The answer cites Items 8 and 7, not Item 1, where the
+  business is described.
+- **One of the eight is a right answer that is scored as wrong.** Asked how many contracts CME
+  trades on an average day, both new runs answer "28,129 thousand", which is the right figure,
+  and cite the passage that gives it. The only wording the evaluation accepts is "28.1" (million), so
+  it counts as a miss and the score stays 34. The question and the scoring were left as they are.
 - The two new runs agree word for word in all 42 answers. So the fix and the comparison of two
-  companies changed nothing for these questions.
+  companies changed nothing for these questions. That was to be expected: in the reports of these
+  eight companies the fix changes no stored text and no risk heading.
 - Why the laptop and the desktop differ was not investigated. The numbers show only where the
   difference is. The search did as well as before: it found the right part first for 29 of 34
   questions, and among the first five passages for all 34. But 31 of 34 answers cite the right
@@ -925,12 +938,29 @@ env.example            every setting, explained
   section gets a partial answer. Broad questions about risk are helped by the list of risk
   headings; broad questions about other sections ("What were the main reasons results changed
   this year?") are not, and the evaluation shows it.
-- Bold type only decides where a heading at the start of a paragraph ends. Which lines are
-  headings is still told from their wording, so now and then a paragraph is taken for a risk of
-  its own. Between two years, such a paragraph is matched to the same paragraph in the other year,
-  so it does not show up as a new risk, but the count of risks can be one or two off. In a few
-  filings a closing note ("Cautionary statement regarding forward-looking statements") is listed
-  as a last risk.
+- **The list of risks is not exact.** Bold type only decides where a heading at the start of a
+  paragraph ends. Which lines are headings is still told from their wording, so a sub-heading or a
+  paragraph can be taken for a risk, and a real risk can be missed. A missed risk is counted as
+  part of the risk before it, or lost with the introduction if there is none before it. When a
+  sub-heading follows the missed heading, only the heading goes that way, and the text is listed
+  under the sub-heading as if that were the risk. In four of the newest annual reports the real
+  headings were counted from how the report prints them. An AI model did the counting, and no
+  person has checked it:
+
+  | Report | Real risks | Found | Missed | Taken for a risk, but not one |
+  | --- | --- | --- | --- | --- |
+  | Chevron | 16 | 16 | 0 | 0 |
+  | United | 30 | 30 | 0 | 1 |
+  | CME | 28 | 22 | 6 | 3 |
+  | Microsoft | 26 | 23 | 3 | 13 |
+
+  The usual reasons for a missed heading: it has more than 500 characters or more than two
+  sentences, it opens like a continuation ("As a financial services provider"), or it stands right
+  above a sub-heading, as Microsoft's three do. Between two years, a paragraph taken for a risk is
+  matched to the same paragraph in the other year, so it does not show up as a new risk. In the
+  comparison of two companies it is matched or listed like any other risk. In a few filings a
+  closing note ("Cautionary statement regarding forward-looking statements") is listed as a last
+  risk.
 - A bold heading at the start of its paragraph is not found when a dash or no space follows it,
   when its text starts with a figure or a small letter, when it is only in italics, when it stands
   inside a table, or when a style sheet makes it bold. The opposite mistake is possible too: a
