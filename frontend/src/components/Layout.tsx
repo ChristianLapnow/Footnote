@@ -4,6 +4,11 @@ import { getSignIn, useSignIn } from '../account'
 import { getAccount, getHealth } from '../api'
 import { ServerStatus, type Status } from './ServerStatus'
 
+/** What the pages get from the frame around them, with `useOutletContext`. */
+export interface PageContext {
+  accountsOn: boolean // false until the server has said so, which can take half a minute
+}
+
 /**
  * The frame around every page: a band with the name at the top, the
  * footnote at the bottom. The band runs the full width of the window; the
@@ -73,7 +78,7 @@ export function Layout() {
         {/* <Outlet /> is where the current page goes. The key makes React build
             a fresh page whenever the path changes, so going from one company
             to another never shows the previous company's data. */}
-        <Outlet key={pathname} />
+        <Outlet key={pathname} context={{ accountsOn } satisfies PageContext} />
       </main>
 
       <footer className="frame footnotes">

@@ -221,7 +221,7 @@ test('deleting says what goes, asks for the password, and signs the reader out',
   const fetchMock = mockAnnsApi({ 'POST /account/delete': noContent })
   renderApp('/account')
   expect(deleteForm().getByRole('button', { name: 'Delete account' })).toHaveAccessibleDescription(
-    /your username, your password and every sign-in.*cannot be undone/,
+    /your username, your password, your watchlist and every sign-in from.*cannot be undone/,
   )
 
   await deleteWith('the old password')

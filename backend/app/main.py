@@ -15,7 +15,7 @@ from app.body_limit import BodyLimit
 from app.config import get_settings
 from app.db import SessionLocal
 from app.ingest.pipeline import reset_interrupted_ingests
-from app.routes import account, ask, companies, compare, filings, health, search
+from app.routes import account, ask, companies, compare, filings, health, search, watchlist
 from app.sec.client import EdgarNotConfigured, EdgarUnavailable
 from app.sessions import delete_expired_sessions
 
@@ -54,7 +54,7 @@ app.add_middleware(BodyLimit, max_body_size=64 * 1024)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origin_list,
-    allow_methods=["GET", "POST", "DELETE"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["*"],
 )
 
@@ -65,6 +65,7 @@ app.include_router(search.router)
 app.include_router(ask.router)
 app.include_router(compare.router)
 app.include_router(account.router)
+app.include_router(watchlist.router)
 
 
 # Problems with the services we depend on can surface in any endpoint, so they

@@ -287,7 +287,7 @@ test('two reports with the same Risk Factors say so, and can still show the unch
 
 test('while the comparison is on its way, the page says which years are being compared', async () => {
   let arrive: (response: Response) => void = () => {}
-  mockApi({
+  const api = mockApi({
     'GET /companies/UAL': UNITED,
     [COMPARE_2023_2025]: () => new Promise<Response>((resolve) => (arrive = resolve)),
   })
@@ -296,6 +296,8 @@ test('while the comparison is on its way, the page says which years are being co
   expect(await screen.findByText('Comparing the 2023 and 2025 reports…')).toBeVisible()
   expect(screen.getByText('Comparing the 2023 and 2025 reports…')).toHaveAttribute('role', 'status')
 
+  // The sentence can be there a moment before the request is made, and only a request can be answered.
+  await waitFor(() => expect(requestsMade(api)).toContain(COMPARE_2023_2025))
   arrive(jsonResponse(RISK_COMPARISON))
   expect(
     await screen.findByRole('heading', { name: 'Risk Factors: 2023 compared with 2025' }),

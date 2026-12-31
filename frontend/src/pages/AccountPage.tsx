@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { forgetSignInWith, PASSWORD_HINT, SIGN_IN_ENDED, useSignIn } from '../account'
 import { changePassword, deleteAccount, errorMessage, getAccount, signOut } from '../api'
 import { Field, ShowPassword } from '../components/Field'
+import { PageTitle } from '../components/PageTitle'
 
 /** Who is signed in, and what they can do about it: sign out, change the password, delete the account. */
 export function AccountPage() {
@@ -30,6 +31,7 @@ export function AccountPage() {
 
   return (
     <section className="account">
+      <PageTitle>Your account</PageTitle>
       {/* Focusable from code only, so focus can move here; Tab still skips it. */}
       <h1 className="title account__title" ref={heading} tabIndex={-1}>
         Your account
@@ -217,8 +219,8 @@ function DeleteAccount({ username, onDeleted }: { username: string; onDeleted: (
         Delete your account
       </h2>
       <p className="account__line" id={`${id}-what`}>
-        This removes your username, your password and every sign-in from Footnote’s database. It
-        cannot be undone. Backups of the database may keep a copy for a while.
+        This removes your username, your password, your watchlist and every sign-in from Footnote’s
+        database. It cannot be undone. Backups of the database may keep a copy for a while.
       </p>
       <WhoseAccount username={username} />
       <Field

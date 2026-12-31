@@ -19,6 +19,7 @@ import type {
   ReadyCompany,
   SearchResponse,
   Section,
+  WatchedCompany,
 } from './types'
 
 // Set at build time. Vite only exposes variables whose names start with VITE_.
@@ -197,4 +198,21 @@ export function changePassword(password: string, newPassword: string): Promise<v
 export function deleteAccount(password: string): Promise<void> {
   ignoreEarlierForms()
   return privateRequest<void>('/account/delete', post({ password }))
+}
+
+// ---------- The watchlist of whoever is signed in ----------
+
+/** The companies the reader watches, by name. The server looks in its own database, not at the SEC. */
+export function getWatchlist(): Promise<WatchedCompany[]> {
+  return privateRequest<WatchedCompany[]>('/watchlist')
+}
+
+/** Put a company on the watchlist. It succeeds too when it was there already. */
+export function watchCompany(cik: number): Promise<void> {
+  return privateRequest<void>(`/watchlist/${cik}`, { method: 'PUT' })
+}
+
+/** Take a company off the watchlist. It succeeds too when another tab took it off already. */
+export function unwatchCompany(cik: number): Promise<void> {
+  return privateRequest<void>(`/watchlist/${cik}`, { method: 'DELETE' })
 }

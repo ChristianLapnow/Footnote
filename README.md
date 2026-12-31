@@ -9,8 +9,8 @@ Management's Discussion and Analysis, and so on.
 are preloaded, for example `MCD`, `UAL` and `ABT`. The server sleeps while nobody is using it, so
 the first search can take up to a minute; the database is stopped between demos to save money, and
 the site cannot answer while it is. **The live demo has phase 1 only:** search and reading. Asking
-questions, both comparisons and accounts are in this repository but have not been deployed yet, so
-for now they run on your own machine.
+questions, both comparisons, accounts and the watchlist are in this repository but have not been
+deployed yet, so for now they run on your own machine.
 
 The goal is to answer plain-English questions about a filing and cite the exact passages each
 answer came from. The project is built in phases:
@@ -19,7 +19,7 @@ answer came from. The project is built in phases:
 | --- | --- | --- |
 | 1 | Search by ticker, download and store filings, read them by section | Done |
 | 2 | Ask a question about a filing and see the source passages highlighted; compare Risk Factors between years or companies | Done: a question gets a written answer that cites its passages, and Risk Factors can be compared between two years of one company or between two companies. A 42-question evaluation scores the search and the answers |
-| 3 | Accounts, a watchlist and question history | Started: accounts are done. The watchlist and question history come next |
+| 3 | Accounts, a watchlist and question history | Started: accounts and the watchlist are done. The question history comes next |
 
 Phase 1 stores an embedding (a vector that captures meaning) for every passage, so phase 2
 searches by meaning without processing the filings again. The first part of phase 2 is in place:
@@ -45,9 +45,10 @@ company and pick an annual report of each. The page lists the risks both describ
 and then the risks only one of them describes. This is done in code as well, with no language
 model.
 
-Phase 3 starts with accounts: a username and a password, no email address. An account does nothing
-more than let you sign in so far. It is there for the watchlist and the question history that come
-next. Reading, asking and comparing work without one, and will keep working without one.
+Phase 3 starts with accounts: a username and a password, no email address. Reading, asking and
+comparing work without one, and will keep working without one. What an account adds so far is a
+watchlist: press "Watch" on a company's page, and the home page lists the companies you watch with
+the newest report of each. The question history comes next.
 
 ## How it fits together
 
@@ -242,14 +243,29 @@ flowchart LR
    somebody who read the table could not sign in with what is there. It is valid for 24 hours, and
    using the site does not make that longer.
 4. **Use.** The page keeps the token in the tab's `sessionStorage` and sends it in an
-   `Authorization` header, only with requests about the account. Reading, asking and comparing are
-   sent without it. When a page is loaded, it asks the API once whether the sign-in still counts, and
+   `Authorization` header, only with requests about the account or the watchlist. Reading, asking and
+   comparing are sent without it. When a page is loaded, it asks the API once whether the sign-in still counts, and
    forgets it if not.
 
 Signing out deletes the stored hash. Changing the password ends every other sign-in of the account.
-Deleting the account asks for the password and removes the username, the password's hash, every
-sign-in and the attempts counted for that name. Questions asked on the site are not linked to an
+Deleting the account asks for the password and removes the username, the password's hash, the
+watchlist, every sign-in and the attempts counted for that name. Questions asked on the site are not linked to an
 account yet, so deleting one does not remove them.
+
+### What happens when a reader watches a company
+
+1. **Read.** For a signed-in reader, a company's page asks the API for the watchlist and then shows
+   "Watch" or "Stop watching". Signed out, it shows a link to sign in that comes back to the page.
+2. **Add.** The API locks the reader's own row in `users`, counts the companies on the list, and adds
+   one if there are fewer than 50. The lock makes two requests of one reader take turns, so they
+   cannot both take the last place. The table's key is the reader and the company together, so the
+   database itself refuses to hold the same company twice.
+3. **Show.** The home page lists the companies by name, each with the newest report Footnote has
+   stored. That is one question to its own database. Neither the list nor the button asks the SEC for
+   anything.
+
+Every request finds the reader through the token, never through something the page sends along. So
+there is no way to name somebody else's list.
 
 ### What happens when a filing is opened for the first time
 
@@ -868,20 +884,24 @@ az group delete --name footnote-rg
 | `GET /filings/{id}/search?q=...` | The passages of one filing closest in meaning to a question, closest first. `limit` sets how many (5 unless given, 20 at most). 503 where asking is turned off |
 | `POST /account` | Body `{"username": "...", "password": "..."}`. Makes an account and signs in to it. Returns the `username`, the `token` and `expires_at`. 400 with the reason when the name or the password is refused, 409 when the name is taken, 429 when the day's new accounts are used up |
 | `POST /session` | The same body and the same answer, for an account that exists. 401 for a wrong name or password, 429 after too many wrong ones |
-| `DELETE /session` | Signs out. Needs the token, like the three below |
+| `DELETE /session` | Signs out. Needs the token, like the six below |
 | `GET /account` | The `username` and `created_at` |
 | `POST /account/password` | Body `{"password": "...", "new_password": "..."}`. Changes the password and ends every other sign-in. 400 with the reason when the new password is refused, 403 when the current one is wrong, 429 after too many wrong ones |
 | `POST /account/delete` | Body `{"password": "..."}`. Deletes the account. 403 when the password is wrong, 429 after too many wrong ones |
+| `GET /watchlist` | The companies the reader watches, by name, each with its `cik`, `tickers`, `added_at` and `latest_filing`, the newest report stored, or null when there is none |
+| `PUT /watchlist/{cik}` | Watches a company. Doing it twice changes nothing. 404 when Footnote does not know the company, 409 when 50 are watched already |
+| `DELETE /watchlist/{cik}` | Stops watching it. Doing it twice, or for a company that was never watched, is fine too |
 
 The token goes in a header: `Authorization: Bearer <token>`. Without a valid one, a request that needs
-it gets 401. The six account requests answer 503 where accounts are turned off, and the four that take
-a password also when too many passwords are being checked at once. If an account changes while a
+it gets 401. The account and watchlist requests answer 503 where accounts are turned off, and the
+four that take a password also when too many passwords are being checked at once. If an account changes while a
 request is checking its password, that request is refused: with 401 or 403, as if the password were
 wrong, or with 409, which asks to try again, if the stored hash was made with older settings.
 
-An account request with a missing field gets 400. Every answer of these six carries
-`Cache-Control: no-store`, refusals too, which tells browsers not to keep a copy. Only an error the code
-did not expect, such as a database that cannot be reached, comes without it.
+An account request with a missing field gets 400. Every answer about an account or a watchlist carries
+`Cache-Control: no-store`, refusals too, which tells browsers not to keep a copy. The few
+answers that come without it say nothing about a reader, such as an error the code did not expect or
+the answer to an address that does not exist.
 
 A request that says it is larger than 64 KB is refused with 413 before anything is done, whatever it
 asks for. One that does not say its size is refused once more than that has been read. For a request
@@ -898,6 +918,7 @@ that needs no body, such as the one to process a filing, the server reads none, 
 | `questions` | A question a reader asked | `filing_id`, `text`, `asked_at` (what the daily limit counts) |
 | `users` | An account | `username` (in small letters), `password_hash` |
 | `sessions` | One sign-in | `user_id`, `token_hash`, `expires_at` |
+| `watched_companies` | A company on a reader's watchlist | `user_id` and `company_id` (together the key), `added_at` |
 | `account_attempts` | A password that was tried and not found right, or an account that was made. Deleted after a day, at the next password check or server start | `kind`, `name_hash`, `address_hash`, `at` |
 
 The schema is created by the Alembic migrations in
@@ -910,7 +931,7 @@ backend/
   app/
     main.py            the FastAPI app: routes, CORS, error handling
     config.py          settings, read from environment variables
-    models.py          the eight database tables
+    models.py          the nine database tables
     companies.py       ticker -> company -> list of filings
     ai.py              the one interface to embedding providers
     retrieval.py       the passages of a filing closest to a question
@@ -925,11 +946,12 @@ backend/
     passwords.py       which passwords are accepted, and how they are hashed
     sessions.py        sign-ins: tokens, their hashes, when they end
     attempts.py        the limits on wrong passwords and new accounts
+    watchlist.py       the companies a reader watches
     body_limit.py      how large a request may be
     client_address.py  which network address a request comes from
     sec/               the EDGAR client and its request throttle
     ingest/            HTML -> paragraphs -> sections -> passages -> database
-    routes/            one file per group of endpoints
+    routes/            one file per group of endpoints, and what the private ones share (private.py)
   alembic/versions/    database migrations
   tests/               pytest tests, with a fake SEC
     test_compare_companies.py  the matching of two companies' risks
@@ -942,7 +964,7 @@ frontend/
     reports.ts         what the two comparison pages share about annual reports
     pages/             the home, company, filing, comparison, account and not-found pages
       CompareCompaniesPage.tsx  the comparison of two companies
-    components/        the search box, the reader, the question box, the account form, the page frame
+    components/        the search box, the reader, the question box, the account form, the watchlist, the page frame
 evaluation-results/    saved runs of the evaluation
   42-questions/        the 42 questions, before and after the fix for bold headings
   unseen-companies/    the test on unseen companies, as first published
@@ -1140,6 +1162,17 @@ env.example            every setting, explained
 - Which entry of `X-Forwarded-For` Azure writes was taken from its documentation, not tried on the live
   server. If it were wrong, visitors would be counted under a wrong address.
 - A backup of the database still holds an account that was deleted after it was made.
+
+### The watchlist
+
+- **It does not tell you about new reports.** There are no emails and no alerts. The home page shows the
+  newest report Footnote has stored, and Footnote asks the SEC for new ones only when somebody opens
+  the company's page or compares its reports, at most once a day. A newer report may exist, and the page says so.
+- At most 50 companies for each account.
+- Only companies somebody has looked up on this server can be watched. Opening a company's page does that.
+- A list open in one tab does not change when a company is added or removed in another, until the
+  page is opened again. The same can happen in one tab, to a reader who presses the button and leaves
+  for the home page before the server has answered.
 
 ### Financial tables are flattened to text
 
