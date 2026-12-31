@@ -6,7 +6,8 @@ import { ServerStatus, type Status } from './ServerStatus'
 
 /** What the pages get from the frame around them, with `useOutletContext`. */
 export interface PageContext {
-  accountsOn: boolean // false until the server has said so, which can take half a minute
+  // Null until the server has said it, which can take half a minute or fail.
+  accountsOn: boolean | null
 }
 
 /**
@@ -27,7 +28,7 @@ export function Layout() {
   const { pathname, search, state } = useLocation()
   const signIn = useSignIn()
   const [status, setStatus] = useState<Status>('waking')
-  const [accountsOn, setAccountsOn] = useState(false)
+  const [accountsOn, setAccountsOn] = useState<boolean | null>(null)
 
   useEffect(() => {
     let ignore = false // set when the component is removed before the answer arrives

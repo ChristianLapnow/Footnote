@@ -44,9 +44,11 @@ export function AskFiling(props: AskFilingProps) {
     if (lastToken !== null) setReadersBefore(readersBefore + 1)
   }
 
-  return (
-    <QuestionBox key={readersBefore} askingAs={context?.accountsOn ? signIn : null} {...props} />
-  )
+  // Somebody has a sign-in only because this server gave them one. So it counts until the server
+  // says that accounts are off: without it their words would be kept where they cannot delete them.
+  const askingAs = context?.accountsOn === false ? null : signIn
+
+  return <QuestionBox key={readersBefore} askingAs={askingAs} {...props} />
 }
 
 interface QuestionBoxProps extends AskFilingProps {

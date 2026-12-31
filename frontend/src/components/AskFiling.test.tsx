@@ -133,26 +133,39 @@ test.each([
   expect(tokensSent(fetchMock)).toEqual([null])
 })
 
-test('before accounts are known to be on, a question is asked as by somebody signed out', async () => {
+test('before the server has said that accounts are on, a kept sign-in counts already', async () => {
   const health = slowly()
   const answer = slowly()
   const fetchMock = mockAskApi({ 'GET /health': health.route, [ASK]: answer.route })
   rememberSignIn(ANN)
   renderApp('/filings/7')
-  await userEvent.type(await main().findByRole('textbox'), 'Will demand fall?')
+  const box = await main().findByRole('textbox')
+  expect(note()).toHaveTextContent(NOTE)
+  await userEvent.type(box, 'Will demand fall?')
   await userEvent.click(main().getByRole('button', { name: 'Ask' }))
-  expectNothingAboutHistory()
-  expect(tokensSent(fetchMock)).toEqual([null])
+  expect(tokensSent(fetchMock)).toEqual(['Bearer token-of-ann'])
 
-  // The note comes now, for the next question. This one was not sent to be saved.
   await health.answer(jsonResponse(ACCOUNTS_ON))
-  expect(note()).toBeInTheDocument()
   expect(main().getByRole('textbox')).toHaveValue('Will demand fall?') // nothing typed is lost
-  await answer.answer(jsonResponse(ANSWER))
+  await answer.answer(jsonResponse({ ...ANSWER, saved_id: 12 }))
 
-  expect(await findAnswer()).toHaveTextContent('Demand for phones may fall [1].')
-  expect(main().queryByText(NOT_SAVED)).not.toBeInTheDocument()
-  expect(main().queryByText(SAVED)).not.toBeInTheDocument()
+  expect(await main().findByRole('link', { name: SAVED })).toHaveAttribute('href', '/history/12')
+})
+
+// Without the token the server would keep the words of somebody signed in, where they
+// cannot find them or delete them.
+test('the token goes out also when the server could not say whether accounts are on', async () => {
+  const fetchMock = mockAskApi({
+    'GET /health': () => jsonResponse({ status: 'degraded', accounts: 'on' }, 503),
+  })
+  rememberSignIn(ANN)
+  renderApp('/filings/7')
+  await screen.findByText(/^Can.t reach the server/)
+  expect(note()).toHaveTextContent(NOTE)
+  await userEvent.type(main().getByRole('textbox'), 'Will demand fall?{Enter}')
+  await findAnswer()
+
+  expect(tokensSent(fetchMock)).toEqual(['Bearer token-of-ann'])
 })
 
 // ---------- Under the answer ----------
