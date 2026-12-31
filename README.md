@@ -19,7 +19,7 @@ answer came from. The project is built in phases:
 | --- | --- | --- |
 | 1 | Search by ticker, download and store filings, read them by section | Done |
 | 2 | Ask a question about a filing and see the source passages highlighted; compare Risk Factors between years or companies | Done: a question gets a written answer that cites its passages, and Risk Factors can be compared between two years of one company or between two companies. A 42-question evaluation scores the search and the answers |
-| 3 | Accounts, a watchlist and question history | Started: accounts and the watchlist are done. The question history comes next |
+| 3 | Accounts, a watchlist and question history | Done: accounts, the watchlist and the question history |
 
 Phase 1 stores an embedding (a vector that captures meaning) for every passage, so phase 2
 searches by meaning without processing the filings again. The first part of phase 2 is in place:
@@ -46,9 +46,10 @@ and then the risks only one of them describes. This is done in code as well, wit
 model.
 
 Phase 3 starts with accounts: a username and a password, no email address. Reading, asking and
-comparing work without one, and will keep working without one. What an account adds so far is a
-watchlist: press "Watch" on a company's page, and the home page lists the companies you watch with
-the newest report of each. The question history comes next.
+comparing work without one, and will keep working without one. An account adds a watchlist: press
+"Watch" on a company's page, and the home page lists the companies you watch with the newest report
+of each. It also adds a history: a question asked while signed in is saved with its answer and its
+sources, until it is deleted. Only the newest 100 are kept.
 
 ## How it fits together
 
@@ -91,7 +92,7 @@ flowchart LR
 ```
 
 1. The web app calls `POST /filings/{id}/ask`. The question is counted against the daily limit
-   and stored.
+   and stored. For a signed-in reader it is only counted here: the words are saved with the answer.
 2. The question is embedded by the same model that embedded the filing's passages, and the six
    passages of that filing closest to it are fetched.
 3. The model is given the question and those six passages, numbered, and told to answer from them
@@ -243,14 +244,14 @@ flowchart LR
    somebody who read the table could not sign in with what is there. It is valid for 24 hours, and
    using the site does not make that longer.
 4. **Use.** The page keeps the token in the tab's `sessionStorage` and sends it in an
-   `Authorization` header, only with requests about the account or the watchlist. Reading, asking and
-   comparing are sent without it. When a page is loaded, it asks the API once whether the sign-in still counts, and
+   `Authorization` header, with requests about the account, the watchlist or the history, and with a
+   question, so that the answer can be saved. Reading, searching and comparing are sent without it. When a page is loaded, it asks the API once whether the sign-in still counts, and
    forgets it if not.
 
 Signing out deletes the stored hash. Changing the password ends every other sign-in of the account.
 Deleting the account asks for the password and removes the username, the password's hash, the
-watchlist, every sign-in and the attempts counted for that name. Questions asked on the site are not linked to an
-account yet, so deleting one does not remove them.
+watchlist, the saved questions and answers, every sign-in and the attempts counted for that name.
+Questions asked while signed out are not linked to an account, so deleting one does not remove them.
 
 ### What happens when a reader watches a company
 
@@ -931,7 +932,7 @@ backend/
   app/
     main.py            the FastAPI app: routes, CORS, error handling
     config.py          settings, read from environment variables
-    models.py          the nine database tables
+    models.py          the ten database tables
     companies.py       ticker -> company -> list of filings
     ai.py              the one interface to embedding providers
     retrieval.py       the passages of a filing closest to a question
