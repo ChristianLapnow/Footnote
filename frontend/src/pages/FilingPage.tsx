@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { errorMessage, getFiling, startIngest } from '../api'
 import { FilingReader } from '../components/FilingReader'
+import { PageTitle } from '../components/PageTitle'
 import { formatDate, formLabel, periodLabel } from '../format'
 import type { FilingDetail } from '../types'
 
@@ -100,6 +101,9 @@ export function FilingPage({ pollMs = 2000 }: { pollMs?: number }) {
 
   return (
     <article className="filing">
+      <PageTitle>
+        {[filing.company_name, formLabel(filing.form_type), period].filter(Boolean).join(', ')}
+      </PageTitle>
       <header className="filing__head">
         <div>
           <p className="title-context">

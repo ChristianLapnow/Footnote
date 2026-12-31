@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { errorMessage, getCompany } from '../api'
+import { PageTitle } from '../components/PageTitle'
 import { TickerSearch } from '../components/TickerSearch'
 import { formatDate, formLabel, periodLabel } from '../format'
 import type { Company, FilingStatus } from '../types'
@@ -55,6 +56,7 @@ export function CompanyPage() {
 
   return (
     <section className="company">
+      <PageTitle>{company.name}</PageTitle>
       <p className="title-context">{company.tickers.join(', ')}</p>
       <h1 className="title">{company.name}</h1>
 

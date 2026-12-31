@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { compareCompanies, errorMessage, getCompany } from '../api'
+import { PageTitle } from '../components/PageTitle'
 import { ReportOptions } from '../components/ReportOptions'
 import { TickerSearch } from '../components/TickerSearch'
 import { annualReports, idFrom, yearOf } from '../reports'
@@ -189,6 +190,9 @@ export function CompareCompaniesPage() {
 
   return (
     <section className="compare">
+      <PageTitle>
+        {`Compare Risk Factors: ${company.name}${other === null ? '' : ` and ${other.name}`}`}
+      </PageTitle>
       <p className="title-context">
         <Link to={`/company/${symbol}`}>{company.name}</Link>
       </p>

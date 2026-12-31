@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { compareRiskFactors, errorMessage, getCompany } from '../api'
+import { PageTitle } from '../components/PageTitle'
 import { ReportOptions } from '../components/ReportOptions'
 import { annualReports, idFrom, yearOf } from '../reports'
 import type {
@@ -215,6 +216,7 @@ export function ComparePage() {
 
   const head = (
     <>
+      <PageTitle>{`Compare Risk Factors: ${company.name}`}</PageTitle>
       <p className="title-context">
         <Link to={`/company/${symbol}`}>{company.name}</Link>
       </p>

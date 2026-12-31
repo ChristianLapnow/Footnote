@@ -5,6 +5,7 @@ import { getSignIn, numberForm, rememberSignIn, useSignIn } from '../account'
 import { errorMessage } from '../api'
 import type { NewSession } from '../types'
 import { Field, ShowPassword } from './Field'
+import { PageTitle } from './PageTitle'
 
 interface AccountFormProps {
   title: string
@@ -86,6 +87,7 @@ export function AccountForm({
   if (signedIn !== null && !waiting) {
     return (
       <section className="account">
+        <PageTitle>{title}</PageTitle>
         <h1 className="title">{title}</h1>
         <p className="account__line">
           You are already signed in as <strong>{signedIn.username}</strong>.
@@ -99,6 +101,7 @@ export function AccountForm({
 
   return (
     <section className="account">
+      <PageTitle>{title}</PageTitle>
       <h1 className="title">{title}</h1>
       <form
         onSubmit={(event) => {
