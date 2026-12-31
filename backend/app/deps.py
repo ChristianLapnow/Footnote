@@ -79,13 +79,21 @@ ACCOUNTS_OFF_MESSAGE = "Accounts are turned off on this server."
 ACCOUNTS_KEY_MISSING_MESSAGE = "Accounts are not set up on this server: IP_HASH_KEY is missing."
 
 
-def require_accounts_on() -> None:
-    """Stop the request with 503 Service Unavailable where there are no accounts."""
+def why_there_are_no_accounts() -> str | None:
+    """The reason this server has no accounts, or None if it has them."""
     settings = get_settings()
     if not settings.accounts_enabled:
-        raise HTTPException(503, ACCOUNTS_OFF_MESSAGE)
+        return ACCOUNTS_OFF_MESSAGE
     if not settings.ip_hash_key.get_secret_value():
-        raise HTTPException(503, ACCOUNTS_KEY_MISSING_MESSAGE)
+        return ACCOUNTS_KEY_MISSING_MESSAGE
+    return None
+
+
+def require_accounts_on() -> None:
+    """Stop the request with 503 Service Unavailable where there are no accounts."""
+    reason = why_there_are_no_accounts()
+    if reason is not None:
+        raise HTTPException(503, reason)
 
 
 def sign_in_ended() -> HTTPException:
@@ -116,5 +124,21 @@ def get_signed_in_user(
 
 # An endpoint that declares `user: SignedIn` is private.
 SignedIn = Annotated[SignedInUser, Depends(get_signed_in_user)]
+
+
+def get_sent_token(
+    sent: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_token)],
+) -> str | None:
+    """The token that came with a request that works without one too, or None.
+
+    Whether it works is not looked at here. On a server without accounts no token
+    means anything, so there it counts as not sent.
+    """
+    if sent is None or why_there_are_no_accounts() is not None:
+        return None
+    return sent.credentials
+
+
+SentToken = Annotated[str | None, Depends(get_sent_token)]
 
 VisitorAddress = Annotated[str, Depends(client_address)]

@@ -2,10 +2,11 @@
 
 from datetime import date, datetime
 from enum import StrEnum
+from typing import Any
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import Date, DateTime, ForeignKey, Index, Text, UniqueConstraint, func
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 # The size of every stored vector. It is fixed by the database column, so every
@@ -115,14 +116,15 @@ class Question(Base):
     """A question a reader asked about a filing.
 
     Kept so the app can count how many were asked in the last day (the daily
-    limit), and so a later phase can show a reader their earlier questions.
-    The answer is not stored.
+    limit). The answer is not here, and neither is who asked.
     """
 
     __tablename__ = "questions"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     filing_id: Mapped[int] = mapped_column(ForeignKey("filings.id", ondelete="CASCADE"), index=True)
+    # Empty when the request came with a token, whether it worked or not. The words are
+    # then in the history of the reader (saved_answers), or nowhere.
     text: Mapped[str] = mapped_column(Text)
     # Indexed because the daily limit counts the rows newer than a day.
     asked_at: Mapped[datetime] = mapped_column(
@@ -192,3 +194,33 @@ class WatchedCompany(Base):
         ForeignKey("companies.id", ondelete="CASCADE"), primary_key=True, index=True
     )
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SavedAnswer(Base):
+    """A question that a signed-in reader asked, with the answer they got and its sources.
+
+    Everything needed to show it is copied here and never changes again. Processing a
+    filing again replaces its passages by new ones, so a saved answer that only pointed
+    to them would lose its sources.
+    """
+
+    __tablename__ = "saved_answers"
+    # For a reader's list, newest first, and for finding the ones beyond the newest 100.
+    __table_args__ = (Index("ix_saved_answers_user_id_id", "user_id", "id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    filing_id: Mapped[int] = mapped_column(ForeignKey("filings.id", ondelete="CASCADE"), index=True)
+    question: Mapped[str] = mapped_column(Text)
+    answered: Mapped[bool]  # False when the filing did not hold the answer; `answer` then says so
+    answer: Mapped[str] = mapped_column(Text)
+    # A list of SavedCitation (see schemas.py). One value and not a table of its own,
+    # because the sources are always read and deleted together with their answer.
+    citations: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    asked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Which report it was about, so that an old answer makes sense by itself.
+    company_name: Mapped[str] = mapped_column(Text)  # as the SEC writes it, like companies.name
+    ticker: Mapped[str | None] = mapped_column(Text)  # the first one, if the company has any
+    form_type: Mapped[str] = mapped_column(Text)
+    period_end: Mapped[date | None] = mapped_column(Date)
+    filing_date: Mapped[date] = mapped_column(Date)

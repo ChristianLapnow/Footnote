@@ -1,8 +1,8 @@
 """Sign-ins: who a token belongs to, and until when.
 
 Signing in gives the browser a long random token, which it sends back with
-every private request. None of these functions commits. The route does, so that
-everything one request changes is saved together or not at all.
+every private request and with every question. None of these functions commits. The
+route does, so that everything one request changes is saved together or not at all.
 """
 
 import hashlib

@@ -22,7 +22,7 @@ from app import main, passwords
 from app.config import Settings, get_settings
 from app.db import SessionLocal, engine
 from app.main import app
-from app.models import AccountAttempt, Base, Company, Filing, User, UserSession
+from app.models import AccountAttempt, Base, Company, Filing, SavedAnswer, User, UserSession
 from app.routes import account
 from app.sessions import delete_expired_sessions, start_session
 
@@ -485,15 +485,14 @@ def test_deleting_an_account_leaves_nothing_about_that_user_in_any_table(
     company = Company(cik=1234567, name="Example Corp", tickers=["EXMP"])
     db.add(company)
     db.flush()
-    db.add(
-        Filing(
-            company_id=company.id,
-            accession_number="0001234567-25-000001",
-            form_type="10-K",
-            filing_date=date(2025, 2, 1),
-            source_url="https://www.sec.gov/example.htm",
-        )
+    filing = Filing(
+        company_id=company.id,
+        accession_number="0001234567-25-000001",
+        form_type="10-K",
+        filing_date=date(2025, 2, 1),
+        source_url="https://www.sec.gov/example.htm",
     )
+    db.add(filing)
     db.commit()
     before = everything_stored(db)
     db.rollback()
@@ -501,6 +500,22 @@ def test_deleting_an_account_leaves_nothing_about_that_user_in_any_table(
     sign_in(client)
     sign_in(client, password="not the right password")
     assert client.put("/watchlist/1234567", headers=bearer(token)).status_code == 204
+    db.add(
+        SavedAnswer(
+            user_id=db.scalars(select(User.id)).one(),
+            filing_id=filing.id,
+            question="Did revenue grow?",
+            answered=True,
+            answer="Yes.",
+            citations=[],
+            company_name=company.name,
+            form_type=filing.form_type,
+            filing_date=filing.filing_date,
+        )
+    )
+    db.commit()
+    assert all(everything_stored(db)[table] for table in ("watched_companies", "saved_answers"))
+    db.rollback()
 
     response = delete_account(client, token)
 

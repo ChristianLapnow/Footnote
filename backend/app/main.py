@@ -15,7 +15,17 @@ from app.body_limit import BodyLimit
 from app.config import get_settings
 from app.db import SessionLocal
 from app.ingest.pipeline import reset_interrupted_ingests
-from app.routes import account, ask, companies, compare, filings, health, search, watchlist
+from app.routes import (
+    account,
+    ask,
+    companies,
+    compare,
+    filings,
+    health,
+    history,
+    search,
+    watchlist,
+)
 from app.sec.client import EdgarNotConfigured, EdgarUnavailable
 from app.sessions import delete_expired_sessions
 
@@ -66,6 +76,7 @@ app.include_router(ask.router)
 app.include_router(compare.router)
 app.include_router(account.router)
 app.include_router(watchlist.router)
+app.include_router(history.router)
 
 
 # Problems with the services we depend on can surface in any endpoint, so they
