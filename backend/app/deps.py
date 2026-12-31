@@ -4,12 +4,16 @@ from functools import lru_cache
 from typing import Annotated
 
 from fastapi import Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.ai import Embedder, build_embedder
 from app.answering import ANSWERS_OFF_MESSAGE, Answerer, AnswerNotConfigured, build_answerer
+from app.client_address import client_address
 from app.config import get_settings
+from app.db import DbSession
 from app.sec.client import EdgarClient
 from app.sec.throttle import Throttle
+from app.sessions import SignedInUser, find_session
 
 
 @lru_cache
@@ -69,3 +73,48 @@ def get_answerer() -> Answerer:
 
 
 Answering = Annotated[Answerer, Depends(get_answerer)]
+
+
+ACCOUNTS_OFF_MESSAGE = "Accounts are turned off on this server."
+ACCOUNTS_KEY_MISSING_MESSAGE = "Accounts are not set up on this server: IP_HASH_KEY is missing."
+
+
+def require_accounts_on() -> None:
+    """Stop the request with 503 Service Unavailable where there are no accounts."""
+    settings = get_settings()
+    if not settings.accounts_enabled:
+        raise HTTPException(503, ACCOUNTS_OFF_MESSAGE)
+    if not settings.ip_hash_key.get_secret_value():
+        raise HTTPException(503, ACCOUNTS_KEY_MISSING_MESSAGE)
+
+
+def sign_in_ended() -> HTTPException:
+    """The answer for a token that is missing, unknown, signed out or expired."""
+    # A 401 has to say how to sign in. "Bearer" means: with a token. Browsers do
+    # not open a password window for it, as they would for "Basic".
+    return HTTPException(
+        401, "Your sign-in has ended. Sign in again.", headers={"WWW-Authenticate": "Bearer"}
+    )
+
+
+# Reads the token from an "Authorization: Bearer <token>" header. With
+# auto_error off it gives None for a missing one, so the message can be ours.
+bearer_token = HTTPBearer(auto_error=False)
+
+
+def get_signed_in_user(
+    db: DbSession,
+    sent: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_token)],
+) -> SignedInUser:
+    """Whose token this request came with. Without a good one the request stops here."""
+    require_accounts_on()
+    user = find_session(db, sent.credentials) if sent else None
+    if user is None:
+        raise sign_in_ended()
+    return user
+
+
+# An endpoint that declares `user: SignedIn` is private.
+SignedIn = Annotated[SignedInUser, Depends(get_signed_in_user)]
+
+VisitorAddress = Annotated[str, Depends(client_address)]

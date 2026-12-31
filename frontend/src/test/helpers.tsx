@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react'
 import type { ReactElement } from 'react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, type InitialEntry } from 'react-router'
 import { vi } from 'vitest'
 import { AppRoutes } from '../App'
 
@@ -10,6 +10,11 @@ export function jsonResponse(body: unknown, status = 200): Response {
     status,
     headers: { 'Content-Type': 'application/json' },
   })
+}
+
+/** The empty answer the API gives when there is nothing to say but "done". */
+export function noContent(): Response {
+  return new Response(null, { status: 204 })
 }
 
 /** What a test route answers with: a JSON body, or a function for anything else (a late answer, say). */
@@ -46,12 +51,12 @@ export function requestsMade(fetchMock: ReturnType<typeof mockApi>): string[] {
   )
 }
 
-/** Render the whole app as if the browser were at `path`. */
-export function renderApp(path: string) {
+/** Render the whole app as if the browser were at `path`, which can carry router state too. */
+export function renderApp(path: InitialEntry) {
   return renderAt(path, <AppRoutes />)
 }
 
 /** Render any element inside a router that starts at `path`. */
-export function renderAt(path: string, element: ReactElement) {
+export function renderAt(path: InitialEntry, element: ReactElement) {
   return render(<MemoryRouter initialEntries={[path]}>{element}</MemoryRouter>)
 }

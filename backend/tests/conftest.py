@@ -24,6 +24,9 @@ os.environ["OPENAI_API_KEY"] = ""
 os.environ["VOYAGE_API_KEY"] = ""
 # The same for the model that writes answers.
 os.environ["ANSWER_PROVIDER"] = "fake"
+# Accounts are off by default and need a key; most tests about them need them on.
+os.environ["ACCOUNTS_ENABLED"] = "true"
+os.environ["IP_HASH_KEY"] = "for-tests-only"
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402

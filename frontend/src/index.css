@@ -160,6 +160,19 @@ a:hover {
   color: var(--on-blue-muted);
 }
 
+/* "Sign in", or the name of whoever is signed in, at the right end of the band. */
+.masthead__account {
+  order: 1; /* after the note; the page has it before, where a narrow screen shows it */
+  margin-left: auto;
+  font-size: var(--text-small);
+  font-weight: 700;
+  overflow-wrap: anywhere; /* a username can be 30 characters without a break */
+}
+
+.masthead__account a {
+  color: var(--on-blue);
+}
+
 .masthead :focus-visible {
   outline-color: var(--on-blue);
 }
@@ -273,6 +286,19 @@ a:hover {
 .button--secondary:hover {
   background: var(--tint);
   color: var(--blue-strong);
+}
+
+/* For what cannot be undone. */
+.button--danger {
+  border-color: var(--danger);
+  background: none;
+  color: var(--danger);
+}
+
+.button--danger:hover {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #ffffff;
 }
 
 /* Busy with the last click. It stays focusable, so the keyboard keeps its place. */
@@ -977,7 +1003,7 @@ a:hover {
 
 @media (max-width: 52rem) {
   .frame {
-    padding: 0 var(--space-6);
+    padding-inline: var(--space-6); /* the sides only: top and bottom belong to each part */
   }
 
   .filings__link {
@@ -1101,7 +1127,7 @@ a:hover {
   }
 
   .frame {
-    padding: 0 var(--space-4);
+    padding-inline: var(--space-4);
   }
 
   .sections {
@@ -1415,5 +1441,89 @@ a:hover {
 
   .compare__field {
     flex: 1 1 14rem;
+  }
+}
+
+/* ---------- Accounts: signing in, signing up, and the account itself ---------- */
+
+.account {
+  max-width: 30rem;
+}
+
+/* Focus is moved here when the account's buttons go away. The reader did not tab to it, so no ring. */
+.account__title:focus {
+  outline: none;
+}
+
+.account__line {
+  margin-top: var(--space-4);
+  overflow-wrap: break-word;
+}
+
+.account__button {
+  margin-top: var(--space-6);
+}
+
+/* Changing the password, and deleting the account: each under its own rule. */
+.account__part {
+  margin-top: var(--space-12);
+  padding-top: var(--space-4);
+  border-top: var(--rule-heavy);
+}
+
+.account__heading {
+  font-size: var(--text-large);
+  font-weight: 700;
+}
+
+.field {
+  margin-top: var(--space-6);
+}
+
+.field__label {
+  display: block;
+  font-size: var(--text-small);
+  font-weight: 700;
+}
+
+.field__hint {
+  font-size: var(--text-small);
+  color: var(--ink-muted);
+}
+
+/* The box of the ticker search, without its capitals: names and passwords are shown as typed. */
+.field__input {
+  width: 100%;
+  margin-top: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  background: #ffffff;
+  color: var(--ink);
+  caret-color: var(--blue);
+  font: inherit;
+}
+
+.show-password {
+  display: block;
+  width: fit-content; /* only the box and its words can be clicked, not the empty rest of the line */
+  margin-top: var(--space-3);
+  font-size: var(--text-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.show-password input {
+  accent-color: var(--blue);
+}
+
+/* The band has no room for three things on a phone: the note goes under the other two. */
+@media (max-width: 30rem) {
+  .masthead__account {
+    order: 0;
+  }
+
+  .masthead__account + .masthead__note {
+    flex-basis: 100%;
   }
 }

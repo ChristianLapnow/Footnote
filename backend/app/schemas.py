@@ -4,7 +4,7 @@ These are separate from the database models on purpose: the API only exposes
 the fields listed here, so adding a database column never leaks it by accident.
 """
 
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
 
@@ -212,3 +212,29 @@ class CompaniesComparison(BaseModel):
     shared: list[SharedRiskOut]  # the strongest match first
     only_first: list[CompanyRisk]  # in the order of the filing, like only_second
     only_second: list[CompanyRisk]
+
+
+class Credentials(BaseModel):
+    username: str
+    password: str
+
+
+class PasswordIn(BaseModel):
+    password: str
+
+
+class PasswordChange(PasswordIn):
+    new_password: str
+
+
+class SignInOut(BaseModel):
+    """What the page needs to stay signed in. The token is in no other answer."""
+
+    username: str
+    token: str
+    expires_at: datetime
+
+
+class AccountOut(BaseModel):
+    username: str
+    created_at: datetime

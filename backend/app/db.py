@@ -11,7 +11,9 @@ from app.config import get_settings
 
 # pool_pre_ping checks a pooled connection before using it, so a connection the
 # database closed while the app sat idle is replaced instead of causing an error.
-engine = create_engine(get_settings().database_url, pool_pre_ping=True)
+# hide_parameters keeps the values out of the error when a statement fails, and so out of
+# the log: they can be the hash of a password, or a question somebody asked.
+engine = create_engine(get_settings().database_url, pool_pre_ping=True, hide_parameters=True)
 
 # expire_on_commit=False keeps loaded objects readable after a commit, which is
 # what we want when returning them from an API endpoint.

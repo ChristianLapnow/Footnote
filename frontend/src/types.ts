@@ -3,6 +3,19 @@
 export interface Health {
   status: string
   database: string
+  accounts?: 'on' | 'off' // missing from an API older than accounts, which counts as off
+}
+
+/** What signing in or creating an account gives: the only answer that holds the token. */
+export interface NewSession {
+  username: string
+  token: string
+  expires_at: string // a moment such as "2026-12-31T16:12:00Z"
+}
+
+export interface Account {
+  username: string
+  created_at: string
 }
 
 /** How far a filing has come from "the SEC has it" to "we can show it". */

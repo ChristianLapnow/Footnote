@@ -1,12 +1,21 @@
 // Every call to the backend goes through this file, so the rest of the app
 // never builds URLs or parses responses itself.
 
+import {
+  forgetSignIn,
+  forgetSignInWith,
+  getSignIn,
+  ignoreEarlierForms,
+  SIGN_IN_ENDED,
+} from './account'
 import type {
+  Account,
   AskResponse,
   Company,
   Filing,
   FilingDetail,
   Health,
+  NewSession,
   ReadyCompany,
   SearchResponse,
   Section,
@@ -37,7 +46,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
         : `The server returned an error (${response.status}).`
     throw new ApiError(message, response.status)
   }
+  // 204 means "done, nothing to say": there is no JSON to read.
+  if (response.status === 204) return undefined as T
   return (await response.json()) as T
+}
+
+/** What a POST needs to send `body` as JSON. */
+function post(body: object): RequestInit {
+  return {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }
 }
 
 /** The sentence to show when a request fails. */
@@ -89,11 +109,7 @@ export function searchFiling(filingId: number, question: string): Promise<Search
  * in the body: it is the reader's own words, and addresses get logged.
  */
 export function askFiling(filingId: number, question: string): Promise<AskResponse> {
-  return request<AskResponse>(`/filings/${filingId}/ask`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question }),
-  })
+  return request<AskResponse>(`/filings/${filingId}/ask`, post({ question }))
 }
 
 // ---------- Comparing Risk Factors between two annual reports ----------
@@ -117,4 +133,68 @@ export function compareCompanies(firstId: number, secondId: number): Promise<Com
   return request<CompaniesComparison>(
     `/compare/risk-factors/companies?first=${firstId}&second=${secondId}`,
   )
+}
+
+// ---------- Accounts ----------
+
+/**
+ * A request only a signed-in reader can make. It carries the token, which no
+ * other request does: a route that does not need it should never see it.
+ */
+async function privateRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const current = getSignIn()
+  if (current === null) throw new ApiError(SIGN_IN_ENDED, 401) // the answer is known already
+  const headers = new Headers(init?.headers)
+  headers.set('Authorization', `Bearer ${current.token}`)
+  try {
+    return await request<T>(path, { ...init, headers })
+  } catch (error) {
+    // 401 means this token no longer works, so the page must not go on claiming it does.
+    if (error instanceof ApiError && error.status === 401) forgetSignInWith(current.token)
+    throw error
+  }
+}
+
+/** Create an account. It signs the reader in as well. */
+export function signUp(username: string, password: string): Promise<NewSession> {
+  return request<NewSession>('/account', post({ username, password }))
+}
+
+export function signIn(username: string, password: string): Promise<NewSession> {
+  return request<NewSession>('/session', post({ username, password }))
+}
+
+/**
+ * Forget the token here and have the server end it. It fails only when the
+ * server did not confirm; the page is signed out either way.
+ */
+export async function signOut(): Promise<void> {
+  ignoreEarlierForms()
+  const ended = privateRequest<void>('/session', { method: 'DELETE' })
+  // The request has the token by now. A sleeping server can take half a minute
+  // to answer, and the reader should not stay signed in for that long.
+  forgetSignIn()
+  try {
+    await ended
+  } catch (error) {
+    // 401: the server had ended it already, which is what was asked for.
+    if (!(error instanceof ApiError && error.status === 401)) throw error
+  }
+}
+
+/** The account the token belongs to. */
+export function getAccount(): Promise<Account> {
+  return privateRequest<Account>('/account')
+}
+
+/** Change the password. The server ends every other sign-in of this account; this one stays. */
+export function changePassword(password: string, newPassword: string): Promise<void> {
+  ignoreEarlierForms()
+  return privateRequest<void>('/account/password', post({ password, new_password: newPassword }))
+}
+
+/** Delete the account and everything in it. The password is asked for because it is for good. */
+export function deleteAccount(password: string): Promise<void> {
+  ignoreEarlierForms()
+  return privateRequest<void>('/account/delete', post({ password }))
 }

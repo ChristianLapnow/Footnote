@@ -298,7 +298,11 @@ if (-not (Test-AzResource ('containerapp', 'env', 'list') $environmentName)) {
 }
 $settings = @(
     "SEC_CONTACT_EMAIL=$SecContactEmail",
-    "CORS_ORIGINS=$webOrigin" # only the web app may call the API from a browser
+    "CORS_ORIGINS=$webOrigin", # only the web app may call the API from a browser
+    # Azure stands between visitors and the API and passes on their address.
+    # Accounts stay off all the same: ACCOUNTS_ENABLED is not set, because public
+    # sign-up should be a decision of its own, and it needs a secret IP_HASH_KEY too.
+    "BEHIND_PROXY=true"
 )
 if ($EmbeddingProvider) { $settings += "EMBEDDING_PROVIDER=$EmbeddingProvider" }
 # The key is stored as a secret named after its provider (openai-api-key) and

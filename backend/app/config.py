@@ -1,8 +1,9 @@
 """Application settings, read from environment variables.
 
 Every setting has a default that works with `docker compose up`, so the app
-starts without any configuration. Two things have no usable default, because
-they are yours alone: the contact email for the SEC and the embedding API key.
+starts without any configuration. Three things have no usable default, because
+they are yours alone: the contact email for the SEC, the embedding API key, and
+the key that visitors' addresses are hashed with, which accounts need.
 Real values come from environment variables and are never written in code.
 """
 
@@ -56,6 +57,19 @@ class Settings(BaseSettings):
     # Every question costs model time (and money, with a paid provider). This
     # caps how many are answered in 24 hours, across all visitors.
     max_questions_per_day: int = 100
+
+    # Whether readers can have an account. Off by default, so that a deployment never
+    # opens public sign-up without somebody choosing that. Docker Compose turns it on.
+    accounts_enabled: bool = False
+    # The key for the hashes under which usernames and network addresses of failed
+    # sign-ins are counted. There is no default: without it accounts do not work.
+    # Any long random text will do. Changing it only forgets the counts of the last day.
+    ip_hash_key: SecretStr = SecretStr("")
+    # True on a server that sits behind a proxy, such as Azure. The address a request
+    # comes from is then the proxy's own, and the visitor's is in a header it adds.
+    behind_proxy: bool = False
+    # Anybody can sign up, so this caps how many accounts are made in 24 hours.
+    max_signups_per_day: int = 20
 
     @property
     def answers_enabled(self) -> bool:
