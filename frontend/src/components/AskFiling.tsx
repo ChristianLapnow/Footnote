@@ -1,11 +1,19 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useOutletContext } from 'react-router'
+import { useSignIn, type SignIn } from '../account'
 import { askFiling, errorMessage, searchFiling } from '../api'
 import { sectionHeading } from '../format'
-import type { AskResponse, Citation, SearchResponse } from '../types'
+import type { AskResponse, SearchResponse } from '../types'
+import { Answer } from './Answer'
+import type { PageContext } from './Layout'
 
 // The API refuses anything longer, so the box does not accept it.
 const LONGEST_QUESTION = 500
+
+interface AskFilingProps {
+  filingId: number
+  onFound: (passageIds: number[]) => void
+}
 
 /**
  * The question box above a filing's text, and the answer written for the question.
@@ -17,19 +25,42 @@ const LONGEST_QUESTION = 500
  *
  * `onFound` tells the reader which passages to mark in the text: the ones an
  * answer cites, or the ones a search found.
+ *
+ * While somebody is signed in, the box says that answers are saved in their
+ * history, and the question goes out with their sign-in.
  */
-export function AskFiling({
-  filingId,
-  onFound,
-}: {
-  filingId: number
-  onFound: (passageIds: number[]) => void
-}) {
-  const id = useId() // ties the label and the headings to what they name
+export function AskFiling(props: AskFilingProps) {
+  const signIn = useSignIn()
+  // Null where the page stands outside the frame, as in some tests.
+  const context = useOutletContext<PageContext | null>()
+  const [lastToken, setLastToken] = useState<string | null>(null)
+  const [readersBefore, setReadersBefore] = useState(0)
+
+  // Somebody else signed in while this page was open. The new key makes React build a fresh
+  // box for them, and throw away the one before with everything in it. A sign-in that only
+  // ends changes nothing here: the reader keeps the answer, and the one still on its way.
+  if (signIn !== null && signIn.token !== lastToken) {
+    setLastToken(signIn.token)
+    if (lastToken !== null) setReadersBefore(readersBefore + 1)
+  }
+
+  return (
+    <QuestionBox key={readersBefore} askingAs={context?.accountsOn ? signIn : null} {...props} />
+  )
+}
+
+interface QuestionBoxProps extends AskFilingProps {
+  askingAs: SignIn | null // whose history the answers go in, or null when they are not saved
+}
+
+function QuestionBox({ filingId, onFound, askingAs }: QuestionBoxProps) {
+  const id = useId() // ties the label, the note and the headings to what they belong to
   const [question, setQuestion] = useState('')
   // What the page is waiting for, if anything. Only one request runs at a time.
   const [waiting, setWaiting] = useState<'answer' | 'passages' | null>(null)
   const [answer, setAnswer] = useState<AskResponse | null>(null)
+  // Whether the last question went out with a sign-in, so the page has to say if it was saved.
+  const [askedSignedIn, setAskedSignedIn] = useState(false)
   const [passages, setPassages] = useState<SearchResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const passagesHeading = useRef<HTMLHeadingElement>(null)
@@ -42,6 +73,16 @@ export function AskFiling({
   useEffect(() => {
     if (passages !== null) passagesHeading.current?.focus()
   }, [passages])
+
+  // When this box goes, an answer still on its way is no longer wanted, and the marks in the
+  // text go as well: the next box can be somebody else's.
+  useEffect(
+    () => () => {
+      turn.current++
+      onFound([])
+    },
+    [onFound],
+  )
 
   function show(written: AskResponse | null, closest: SearchResponse | null) {
     setAnswer(written)
@@ -60,7 +101,8 @@ export function AskFiling({
     setError(null)
     // The last answer goes at once: it must not sit under a new question for half a minute.
     show(null, null)
-    askFiling(filingId, asked)
+    setAskedSignedIn(askingAs !== null)
+    askFiling(filingId, asked, askingAs)
       .then((written) => {
         if (turn.current === mine) show(written, null)
       })
@@ -119,10 +161,21 @@ export function AskFiling({
           />
           {/* `aria-disabled`, not `disabled`: a disabled button drops the keyboard
             focus it holds. `ask` itself refuses a second question while waiting. */}
-          <button className="button" type="submit" aria-disabled={waiting !== null || undefined}>
+          <button
+            className="button"
+            type="submit"
+            aria-disabled={waiting !== null || undefined}
+            aria-describedby={askingAs !== null ? `${id}-saved` : undefined}
+          >
             Ask
           </button>
         </div>
+        {askingAs !== null && (
+          <p className="ask__note" id={`${id}-saved`}>
+            Your questions and answers are saved in <Link to="/history">your history</Link>. The
+            newest 100 are kept. To ask without saving, sign out first.
+          </p>
+        )}
       </form>
 
       {waiting !== null && (
@@ -148,68 +201,18 @@ export function AskFiling({
               Clear
             </button>
           </div>
-          <p className="answer__question">“{answer.question}”</p>
-
-          {answer.answered ? (
-            <>
-              <div className="answer__text">
-                {paragraphs(answer.answer).map((paragraph, index) => (
-                  // The answer never changes once shown, so position is a safe key.
-                  // oxlint-disable-next-line react/no-array-index-key
-                  <p key={index}>
-                    <WithSourceLinks text={paragraph} citations={answer.citations} />
-                  </p>
-                ))}
-              </div>
-              {answer.citations.length > 0 && (
-                <>
-                  <h3 className="answer__sources" id={`${id}-sources`}>
-                    Sources
-                  </h3>
-                  <ol className="found__list" aria-labelledby={`${id}-sources`}>
-                    {answer.citations.map((citation) => (
-                      // The number is the one in the answer, which need not start at 1.
-                      <li
-                        className="found__item found__item--numbered"
-                        key={citation.number}
-                        value={citation.number}
-                      >
-                        <span className="found__number" aria-hidden="true">
-                          {citation.number}.
-                        </span>
-                        <Link className="found__link" to={{ search: passageAddress(citation) }}>
-                          {sectionHeading({
-                            item: citation.section_item,
-                            title: citation.section_title,
-                          })}
-                        </Link>
-                        <p className="found__excerpt">{citation.excerpt}</p>
-                      </li>
-                    ))}
-                  </ol>
-                </>
-              )}
-              <p className="answer__caution">
-                Written by an AI model from the passages listed. Tables in filings are stored as
-                plain text, so check any number against the cited passage.
-              </p>
-            </>
-          ) : (
-            <>
-              {/* The API's own sentence: it knows why there is no answer. */}
-              <p className="answer__none">{answer.answer}</p>
-              {passages === null && (
-                <button
-                  className="button button--secondary answer__closest"
-                  type="button"
-                  aria-disabled={waiting !== null || undefined}
-                  onClick={() => showClosestPassages(answer)}
-                >
-                  Show the closest passages
-                </button>
-              )}
-            </>
+          <Answer answer={answer} linkTo={(source) => ({ search: passageAddress(source) })} />
+          {!answer.answered && passages === null && (
+            <button
+              className="button button--secondary answer__closest"
+              type="button"
+              aria-disabled={waiting !== null || undefined}
+              onClick={() => showClosestPassages(answer)}
+            >
+              Show the closest passages
+            </button>
           )}
+          {askedSignedIn && <WhetherSaved answer={answer} />}
         </section>
       )}
 
@@ -245,37 +248,22 @@ export function AskFiling({
   )
 }
 
-/**
- * A paragraph of an answer, with each [n] turned into a link to its source.
- *
- * The text comes from a model, so it is only ever shown as text. A marker
- * whose number matches no citation stays as written: a link to nowhere would
- * look like a source that is not there.
- */
-function WithSourceLinks({ text, citations }: { text: string; citations: Citation[] }) {
-  // Splitting on a pattern in brackets keeps the markers: "a [1] b" becomes "a ", "[1]", " b".
-  const pieces = text.split(/(\[\d+\])/)
-  return pieces.map((piece, index) => {
-    const number = /^\[(\d+)\]$/.exec(piece)?.[1]
-    const citation = citations.find((candidate) => String(candidate.number) === number)
-    if (citation === undefined) return piece
+/** Under an answer that was asked for while signed in: whether it is in the history now. */
+function WhetherSaved({ answer }: { answer: AskResponse }) {
+  if (answer.saved_id) {
     return (
-      <Link
-        // oxlint-disable-next-line react/no-array-index-key
-        key={index}
-        className="answer__marker"
-        to={{ search: passageAddress(citation) }}
-        aria-label={`Source ${citation.number}`}
-      >
-        {piece}
-      </Link>
+      <p className="answer__saved" role="status">
+        <Link to={`/history/${answer.saved_id}`}>Saved in your history.</Link>
+      </p>
     )
-  })
-}
-
-/** The lines of an answer that have something on them. */
-function paragraphs(text: string): string[] {
-  return text.split('\n').filter((line) => line.trim() !== '')
+  }
+  return (
+    <p className="notice notice--error answer__saved" role="alert">
+      {answer.sign_in_ended
+        ? 'Your sign-in has ended, so this answer was not saved.'
+        : 'This answer could not be saved.'}
+    </p>
+  )
 }
 
 /** The part of the address that opens a passage's section and goes to the passage. */

@@ -94,6 +94,9 @@ function SignedIn({
       <p className="notice account__line">
         You stay signed in for up to 24 hours, in this tab. A new tab may ask you to sign in again.
       </p>
+      <p className="account__line">
+        <Link to="/history">Your saved answers</Link>
+      </p>
       {error !== null && (
         <p className="notice notice--error account__line" role="alert">
           {error}
@@ -219,8 +222,9 @@ function DeleteAccount({ username, onDeleted }: { username: string; onDeleted: (
         Delete your account
       </h2>
       <p className="account__line" id={`${id}-what`}>
-        This removes your username, your password, your watchlist and every sign-in from Footnote’s
-        database. It cannot be undone. Backups of the database may keep a copy for a while.
+        This removes your username, your password, your watchlist, your saved answers and every
+        sign-in from Footnote’s database. It cannot be undone. Backups of the database may keep a
+        copy for a while.
       </p>
       <WhoseAccount username={username} />
       <Field

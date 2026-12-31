@@ -5,8 +5,10 @@ import { CompanyPage } from './pages/CompanyPage'
 import { CompareCompaniesPage } from './pages/CompareCompaniesPage'
 import { ComparePage } from './pages/ComparePage'
 import { FilingPage } from './pages/FilingPage'
+import { HistoryPage } from './pages/HistoryPage'
 import { HomePage } from './pages/HomePage'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { SavedAnswerPage } from './pages/SavedAnswerPage'
 import { SignInPage } from './pages/SignInPage'
 import { SignUpPage } from './pages/SignUpPage'
 
@@ -23,6 +25,8 @@ export function AppRoutes() {
         <Route path="/sign-in" element={<SignInPage />} />
         <Route path="/sign-up" element={<SignUpPage />} />
         <Route path="/account" element={<AccountPage />} />
+        <Route path="/history" element={<HistoryPage />} />
+        <Route path="/history/:id" element={<SavedAnswerPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

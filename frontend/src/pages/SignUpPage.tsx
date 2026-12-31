@@ -9,7 +9,7 @@ export function SignUpPage() {
   return (
     <AccountForm
       title="Create an account"
-      lede="An account keeps a list of companies you watch."
+      lede="An account keeps a list of companies you watch and the answers you get."
       button="Create account"
       waitingFor="Creating your account…"
       passwordKind="new-password"

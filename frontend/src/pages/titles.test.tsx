@@ -6,7 +6,16 @@ import { beforeEach, expect, test } from 'vitest'
 import { AppRoutes } from '../App'
 import { rememberSignIn } from '../account'
 import { ACCOUNTS_ON, ANN } from '../test/accounts'
-import { APPLE, BUSINESS, LISTED_FILING, NIKE, READY_FILING, UNITED } from '../test/data'
+import {
+  APPLE,
+  BUSINESS,
+  LISTED_FILING,
+  NIKE,
+  READY_FILING,
+  SAVED_ANSWER,
+  SAVED_ANSWERS,
+  UNITED,
+} from '../test/data'
 import { jsonResponse, mockApi, renderApp, renderAt } from '../test/helpers'
 
 const API = {
@@ -41,6 +50,8 @@ test.each([
   ['/sign-in', 'Sign in - Footnote'],
   ['/sign-up', 'Create an account - Footnote'],
   ['/account', 'Your account - Footnote'],
+  ['/history', 'Your saved answers - Footnote'],
+  ['/history/12', 'Saved answer - Footnote'],
   ['/nothing/here', 'Page not found - Footnote'],
 ])('%s is titled "%s"', async (path, title) => {
   mockApi(API)
@@ -74,9 +85,17 @@ test('a filing that is still being processed has its title already', async () =>
 test.each([
   ['/account', 'Signed in as', 'Your account - Footnote'],
   ['/sign-in', 'You are already signed in as', 'Sign in - Footnote'],
-])('%s has the same title for somebody who is signed in', async (path, text, title) => {
+  // The browser keeps the title in its own history, so the question itself is not in it.
+  ['/history', 'Will demand fall?', 'Your saved answers - Footnote'],
+  ['/history/12', 'Will demand fall?', 'Saved answer: Apple Inc. - Footnote'],
+])('%s is titled for somebody who is signed in: "%s", "%s"', async (path, text, title) => {
   rememberSignIn(ANN)
-  mockApi({ ...API, 'GET /account': { username: 'ann', created_at: '2026-12-30T12:00:00Z' } })
+  mockApi({
+    ...API,
+    'GET /account': { username: 'ann', created_at: '2026-12-30T12:00:00Z' },
+    'GET /history': SAVED_ANSWERS,
+    'GET /history/12': SAVED_ANSWER,
+  })
   renderApp(path)
 
   await screen.findByText(text, { exact: false })

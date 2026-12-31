@@ -72,6 +72,16 @@ test('says who is signed in and for how long, and checks that with the server', 
   expect(requestsMade(fetchMock)).toContain('GET /account')
 })
 
+test('the page leads to the saved answers', async () => {
+  mockAnnsApi({ 'GET /history': [] })
+  renderApp('/account')
+
+  await userEvent.click(main().getByRole('link', { name: 'Your saved answers' }))
+
+  expect(main().getByRole('heading', { name: 'Your saved answers', level: 1 })).toBeInTheDocument()
+  expect(await main().findByText(/^No saved answers yet/)).toBeInTheDocument()
+})
+
 test('the token is nowhere on the page', async () => {
   mockAnnsApi()
   renderApp('/account')
@@ -221,7 +231,7 @@ test('deleting says what goes, asks for the password, and signs the reader out',
   const fetchMock = mockAnnsApi({ 'POST /account/delete': noContent })
   renderApp('/account')
   expect(deleteForm().getByRole('button', { name: 'Delete account' })).toHaveAccessibleDescription(
-    /your username, your password, your watchlist and every sign-in from.*cannot be undone/,
+    /your username, your password, your watchlist, your saved answers and every sign-in from.*cannot be undone/,
   )
 
   await deleteWith('the old password')
