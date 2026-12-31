@@ -344,6 +344,31 @@ test.each([
   expectEnded()
 })
 
+test.each([
+  ['saved', () => noContent()],
+  ['failed', () => jsonResponse({ detail: 'The server is busy.' }, 503)],
+  ['refused', refused],
+  ['never arrived', () => Promise.reject(new TypeError('Failed to fetch'))],
+])('24 hours that ended unnoticed are said to have ended when the answer comes: %s', async (_how, late) => {
+  let answer: (response: Response | Promise<Response>) => void = () => {}
+  mockWatchApi({
+    'PUT /watchlist/320193': () => new Promise<Response>((resolve) => (answer = resolve)),
+  })
+  vi.useFakeTimers({ now: new Date('2026-12-30T12:00:00Z'), toFake: ['Date'] })
+  rememberSignIn({ ...ANN, expiresAt: '2026-12-31T12:00:00Z' })
+  renderApp('/company/AAPL')
+  await userEvent.click(await main().findByRole('button', { name: 'Watch' }))
+
+  // The computer slept: the clock moved on, and the page's timer did not run.
+  vi.setSystemTime(new Date('2027-01-02T12:00:00Z'))
+  await act(async () => answer(late()))
+
+  expect(await main().findByText(ENDED)).toBeInTheDocument()
+  expect(main().getAllByRole('alert')).toHaveLength(1)
+  expect(button()).not.toBeInTheDocument()
+  expect(main().getByRole('link', { name: SIGN_IN_TO_WATCH })).toHaveFocus()
+})
+
 test('a sign-in that another request finds to be over while a press waits is said to have ended', async () => {
   const account = slowly()
   const press = slowly()
@@ -432,6 +457,25 @@ test.each([
   expect(button()).toHaveAccessibleName('Watch')
   expect(main().queryByRole('alert')).not.toBeInTheDocument()
   expect(getSignIn()).toEqual(BOB)
+})
+
+test('the answer to the reader before does not free the button that the next one pressed', async () => {
+  const presses = [slowly(), slowly()]
+  let pressed = 0
+  mockWatchApi({ 'PUT /watchlist/320193': () => presses[pressed++].route() })
+  rememberSignIn(ANN)
+  renderApp('/company/AAPL')
+  await userEvent.click(await main().findByRole('button', { name: 'Watch' }))
+  act(() => rememberSignIn(BOB))
+  await userEvent.click(await main().findByRole('button', { name: 'Watch' }))
+
+  await presses[0].answer(noContent())
+  expect(button()).toHaveAttribute('aria-disabled', 'true')
+  expect(button()).toHaveAccessibleName('Watch')
+
+  await presses[1].answer(noContent())
+  expect(button()).not.toHaveAttribute('aria-disabled')
+  expect(button()).toHaveAccessibleName('Stop watching')
 })
 
 test.each([

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useOutletContext } from 'react-router'
-import { getSignIn, SIGN_IN_ENDED, useSignIn } from '../account'
+import { forgetSignInWith, getSignIn, SIGN_IN_ENDED, useSignIn } from '../account'
 import { errorMessage, getWatchlist, unwatchCompany, watchCompany } from '../api'
 import type { PageContext } from './Layout'
 
@@ -40,6 +40,8 @@ export function WatchButton({ cik }: { cik: number }) {
         onPress={() => setPressedWith(token)}
         onAnswer={() => {
           if (getSignIn()?.token === token) setPressedWith(null)
+          // The time ran out and the page has not noticed yet, as after the computer slept.
+          else forgetSignInWith(token)
         }}
       />
     )
