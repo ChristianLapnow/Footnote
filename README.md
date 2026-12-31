@@ -899,9 +899,9 @@ request is checking its password, that request is refused: with 401 or 403, as i
 wrong, or with 409, which asks to try again, if the stored hash was made with older settings.
 
 An account request with a missing field gets 400. Every answer about an account or a watchlist carries
-`Cache-Control: no-store`, refusals too, which tells browsers not to keep a copy. Answers that say
-nothing about a reader come without it: an error the code did not expect, such as a database that
-cannot be reached, or the answer to an address or a method that does not exist.
+`Cache-Control: no-store`, refusals too, which tells browsers not to keep a copy. The few
+answers that come without it say nothing about a reader, such as an error the code did not expect or
+the answer to an address that does not exist.
 
 A request that says it is larger than 64 KB is refused with 413 before anything is done, whatever it
 asks for. One that does not say its size is refused once more than that has been read. For a request
