@@ -142,11 +142,12 @@ def test_companies_are_in_order_of_the_name_as_it_is_shown_whatever_its_capitals
 ) -> None:
     token = new_user(client)
     names = ["ZOETIS INC", "eBay Inc.", "ABBOTT LABORATORIES", "Costco Corp", "COSTCO CORP /NEW"]
-    for cik, name in enumerate(names, start=1):
-        add_company(db, cik, name)
+    # Stored with the highest number first, so that the right order is not there by chance.
+    for cik in range(len(names), 0, -1):
+        add_company(db, cik, names[cik - 1])
         watch(client, token, cik)
 
-    # Two companies can be shown under one name. They then keep the order of their numbers.
+    # Two companies can be shown under one name. They are then in order of their numbers.
     assert [(company["name"], company["cik"]) for company in watchlist(client, token)] == [
         ("Abbott Laboratories", 3),
         ("Costco Corp", 4),
