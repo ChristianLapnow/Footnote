@@ -238,3 +238,19 @@ class SignInOut(BaseModel):
 class AccountOut(BaseModel):
     username: str
     created_at: datetime
+
+
+class LatestFiling(BaseModel):
+    form_type: str
+    filing_date: date
+
+
+class WatchedCompanyOut(BaseModel):
+    """A company on a reader's watchlist."""
+
+    cik: int
+    name: str
+    tickers: list[str]
+    # The newest report Footnote has stored, which can be older than the SEC's newest.
+    latest_filing: LatestFiling | None
+    added_at: datetime

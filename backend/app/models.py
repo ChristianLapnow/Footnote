@@ -177,3 +177,18 @@ class AccountAttempt(Base):
     at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
     )
+
+
+class WatchedCompany(Base):
+    """A company that a reader watches. The two ids together are the key: one row for each pair."""
+
+    __tablename__ = "watched_companies"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    # Indexed apart, because the key starts with the user and cannot be searched by company.
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

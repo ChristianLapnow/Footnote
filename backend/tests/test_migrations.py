@@ -9,6 +9,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy import Engine, create_engine, inspect, make_url, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -27,6 +28,7 @@ from tests.conftest import TEST_DATABASE_URL, create_database_if_missing
 
 ACCOUNT_TABLES = {"users", "sessions", "account_attempts"}
 TABLES_BEFORE_ACCOUNTS = ("companies", "filings", "sections", "passages", "questions")
+TABLES_BEFORE_THE_WATCHLIST = (*TABLES_BEFORE_ACCOUNTS, "users", "sessions", "account_attempts")
 
 
 def test_migrated_database_matches_the_models() -> None:
@@ -84,12 +86,37 @@ def store_a_filing(own_engine: Engine) -> None:
         db.commit()
 
 
-def stored_rows(own_engine: Engine) -> dict[str, list[str]]:
-    """Everything in the tables that existed before accounts, as PostgreSQL writes it out."""
+def store_a_reader(own_engine: Engine) -> None:
+    """One row in each of the three tables for accounts."""
+    with own_engine.begin() as connection:
+        user_id = connection.scalar(
+            text("INSERT INTO users (username, password_hash) VALUES ('ann', 'x') RETURNING id")
+        )
+        connection.execute(
+            text("INSERT INTO sessions (user_id, token_hash, expires_at) VALUES (:id, 'x', now())"),
+            {"id": user_id},
+        )
+        connection.execute(text("INSERT INTO account_attempts (kind) VALUES ('sign_up')"))
+
+
+def watch_the_stored_company(own_engine: Engine) -> None:
+    with own_engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO watched_companies (user_id, company_id) "
+                "SELECT users.id, companies.id FROM users, companies"
+            )
+        )
+
+
+def stored_rows(
+    own_engine: Engine, tables: tuple[str, ...] = TABLES_BEFORE_ACCOUNTS
+) -> dict[str, list[str]]:
+    """Everything in these tables, as PostgreSQL writes it out."""
     with own_engine.connect() as connection:
         return {
             table: list(connection.scalars(text(f"SELECT t::text FROM {table} t ORDER BY id")))
-            for table in TABLES_BEFORE_ACCOUNTS
+            for table in tables
         }
 
 
@@ -113,3 +140,54 @@ def test_accounts_are_added_and_removed_without_touching_a_stored_filing(
     command.upgrade(alembic, "head")
     assert set(inspect(own_database).get_table_names()) >= ACCOUNT_TABLES
     assert stored_rows(own_database) == before
+
+
+def test_the_watchlist_is_added_and_removed_without_touching_a_filing_or_an_account(
+    own_database: Engine,
+) -> None:
+    alembic = Config("alembic.ini")
+    command.upgrade(alembic, "0004")
+    store_a_filing(own_database)
+    store_a_reader(own_database)
+    before = stored_rows(own_database, TABLES_BEFORE_THE_WATCHLIST)
+    assert all(len(rows) == 1 for rows in before.values())
+
+    command.upgrade(alembic, "0005")
+    watch_the_stored_company(own_database)
+    assert stored_rows(own_database, TABLES_BEFORE_THE_WATCHLIST) == before
+
+    command.downgrade(alembic, "0004")
+    assert "watched_companies" not in inspect(own_database).get_table_names()
+    assert stored_rows(own_database, TABLES_BEFORE_THE_WATCHLIST) == before
+
+    command.upgrade(alembic, "0005")
+    assert "watched_companies" in inspect(own_database).get_table_names()
+    assert stored_rows(own_database, TABLES_BEFORE_THE_WATCHLIST) == before
+
+
+def test_the_database_itself_keeps_one_row_for_each_reader_and_company(
+    own_database: Engine,
+) -> None:
+    command.upgrade(Config("alembic.ini"), "head")
+    store_a_filing(own_database)
+    store_a_reader(own_database)
+    watch_the_stored_company(own_database)
+
+    with pytest.raises(IntegrityError):
+        watch_the_stored_company(own_database)
+
+
+@pytest.mark.parametrize("deleted_from", ["users", "companies"])
+def test_a_watched_company_goes_with_its_reader_and_with_the_company(
+    own_database: Engine, deleted_from: str
+) -> None:
+    command.upgrade(Config("alembic.ini"), "head")
+    store_a_filing(own_database)
+    store_a_reader(own_database)
+    watch_the_stored_company(own_database)
+
+    with own_database.begin() as connection:
+        connection.execute(text(f"DELETE FROM {deleted_from}"))
+        left = connection.scalar(text("SELECT count(*) FROM watched_companies"))
+
+    assert left == 0

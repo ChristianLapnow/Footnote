@@ -7,7 +7,7 @@ import traceback
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
 import httpx2
@@ -22,7 +22,7 @@ from app import main, passwords
 from app.config import Settings, get_settings
 from app.db import SessionLocal, engine
 from app.main import app
-from app.models import AccountAttempt, Base, User, UserSession
+from app.models import AccountAttempt, Base, Company, Filing, User, UserSession
 from app.routes import account
 from app.sessions import delete_expired_sessions, start_session
 
@@ -472,12 +472,35 @@ def test_deleting_the_account_needs_the_password(client: TestClient) -> None:
     assert is_signed_in(client, token)
 
 
+def everything_stored(db: Session) -> dict[str, list[dict[str, object]]]:
+    return {
+        table.name: [dict(row) for row in db.execute(select(table)).mappings()]
+        for table in Base.metadata.sorted_tables
+    }
+
+
 def test_deleting_an_account_leaves_nothing_about_that_user_in_any_table(
     client: TestClient, db: Session
 ) -> None:
+    company = Company(cik=1234567, name="Example Corp", tickers=["EXMP"])
+    db.add(company)
+    db.flush()
+    db.add(
+        Filing(
+            company_id=company.id,
+            accession_number="0001234567-25-000001",
+            form_type="10-K",
+            filing_date=date(2025, 2, 1),
+            source_url="https://www.sec.gov/example.htm",
+        )
+    )
+    db.commit()
+    before = everything_stored(db)
+    db.rollback()
     token = new_user(client)
     sign_in(client)
     sign_in(client, password="not the right password")
+    assert client.put("/watchlist/1234567", headers=bearer(token)).status_code == 204
 
     response = delete_account(client, token)
 
@@ -485,15 +508,15 @@ def test_deleting_an_account_leaves_nothing_about_that_user_in_any_table(
     assert not is_signed_in(client, token)
     assert sign_in(client).status_code == 401
     db.execute(delete(AccountAttempt).where(AccountAttempt.kind == "sign_in"))
-    left = {
-        table.name: [dict(row) for row in db.execute(select(table)).mappings()]
-        for table in Base.metadata.sorted_tables
-    }
+    left = everything_stored(db)
     # Only the count of the day's new accounts is left, and it does not say whose it was.
     [counted] = left.pop("account_attempts")
     assert counted["name_hash"] is None
     assert counted["address_hash"] is None
-    assert all(rows == [] for rows in left.values())
+    # The company they watched and its filing belong to nobody, and stay as they were.
+    assert len(left["companies"]) == len(left["filings"]) == 1
+    del before["account_attempts"]
+    assert left == before
 
 
 def test_deleting_an_account_also_forgets_the_wrong_passwords_tried_for_it(
@@ -865,7 +888,7 @@ def test_the_page_may_send_a_token_and_every_method_and_other_sites_may_not(
             },
         )
 
-    for method in ("GET", "POST", "DELETE"):
+    for method in ("GET", "POST", "PUT", "DELETE"):
         allowed = preflight("http://localhost:5173", method)
         assert allowed.status_code == 200
         assert allowed.headers["Access-Control-Allow-Origin"] == "http://localhost:5173"

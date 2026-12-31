@@ -17,11 +17,9 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.routing import APIRoute
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from starlette.exceptions import HTTPException as AnyHTTPException
 
 from app.attempts import (
     TooManyAttempts,
@@ -44,6 +42,7 @@ from app.passwords import (
     needs_rehash,
     verify_password,
 )
+from app.routes.private import NO_STORE, PrivateRoute
 from app.schemas import AccountOut, Credentials, PasswordChange, PasswordIn, SignInOut
 from app.sessions import (
     SignedInUser,
@@ -64,8 +63,6 @@ NAME_TAKEN = "That username is taken."
 SIGN_IN_REFUSED = "The username or password is wrong."
 WRONG_PASSWORD = "That password is wrong."
 
-NO_STORE = {"Cache-Control": "no-store"}
-
 
 def _sign_ups_used_up() -> str:
     limit = get_settings().max_signups_per_day
@@ -76,20 +73,15 @@ def _sign_ups_used_up() -> str:
     )
 
 
-class AccountRoute(APIRoute):
-    """A route whose answers are about one reader.
-
-    It adds to every answer, errors too, that browsers and proxies must not keep
-    a copy. It also turns the errors that several of these routes share into
-    answers, here once.
-    """
+class AccountRoute(PrivateRoute):
+    """Turns the errors that several of these routes share into answers, here once."""
 
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         handle = super().get_route_handler()
 
-        async def handle_privately(request: Request) -> Response:
+        async def handle_account(request: Request) -> Response:
             try:
-                response = await handle(request)
+                return await handle(request)
             except RequestValidationError:
                 # FastAPI's own answer repeats what was sent, and that can be a password.
                 raise HTTPException(
@@ -105,13 +97,8 @@ class AccountRoute(APIRoute):
                 raise HTTPException(
                     503, "The server is busy. Try again in a moment.", NO_STORE
                 ) from error
-            except AnyHTTPException as error:
-                error.headers = {**(error.headers or {}), **NO_STORE}
-                raise
-            response.headers.update(NO_STORE)
-            return response
 
-        return handle_privately
+        return handle_account
 
 
 router = APIRouter(route_class=AccountRoute)
