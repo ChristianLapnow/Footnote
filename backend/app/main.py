@@ -52,6 +52,9 @@ app = FastAPI(
     title="Footnote API",
     description="Read SEC filings section by section and ask questions answered from their text.",
     lifespan=lifespan,
+    # Otherwise "DELETE /history/", from a page that lost the id of one answer, would be sent on
+    # to "DELETE /history", which deletes them all.
+    redirect_slashes=False,
 )
 
 # A request is read into memory whole, so without a limit a few huge ones could stop the

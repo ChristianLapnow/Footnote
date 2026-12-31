@@ -51,16 +51,6 @@ def delete_whole_history(user: SignedIn, db: DbSession) -> None:
     db.commit()
 
 
-@router.api_route("/history/", methods=["GET", "DELETE"], include_in_schema=False)
-def answer_without_an_id(user: SignedIn) -> None:
-    """An empty id is one that does not exist.
-
-    Without this route FastAPI would send "DELETE /history/" on to "DELETE /history", and a
-    page that lost the id of one answer would delete them all.
-    """
-    raise HTTPException(404, NO_SUCH_ANSWER)
-
-
 # In both routes below `answer_id` is text, so that anything typed there is an answer that
 # does not exist, and not FastAPI's own error about a number.
 

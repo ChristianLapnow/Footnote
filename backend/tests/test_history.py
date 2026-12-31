@@ -1129,7 +1129,6 @@ def test_the_whole_history_can_be_deleted_also_when_it_is_empty(
         "2147483648",
         "9" * 30,
         "9" * 5000,  # more digits than Python agrees to read
-        "",  # DELETE /history/ must never be taken for DELETE /history
     ],
 )
 def test_whatever_is_not_the_number_of_a_saved_answer_is_one_that_does_not_exist(
@@ -1153,6 +1152,21 @@ def test_whatever_is_not_the_number_of_a_saved_answer_is_one_that_does_not_exist
         assert response.json() == {"detail": NOT_THERE}
         assert response.headers["Cache-Control"] == "no-store"
     assert saved_ids(db, user_id) == before
+
+
+@pytest.mark.parametrize("path", ["/history/", "/history//", "/history/%2F", "/history/%2F%2F"])
+def test_an_address_that_lost_its_number_is_never_taken_for_the_whole_history(
+    client: TestClient, filing_id: int, db: Session, path: str
+) -> None:
+    token = new_user(client)
+    ask(client, filing_id, token=token)
+    before = saved_ids(db, user_id_of(db))
+
+    for method in ("GET", "DELETE"):
+        response = client.request(method, path, headers=bearer(token), follow_redirects=True)
+
+        assert response.status_code == 404
+    assert saved_ids(db, user_id_of(db)) == before
 
 
 # --- Whose history it is ---------------------------------------------------------------------
