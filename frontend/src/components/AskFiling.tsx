@@ -175,7 +175,8 @@ function QuestionBox({ filingId, onFound, askingAs }: QuestionBoxProps) {
         {askingAs !== null && (
           <p className="ask__note" id={`${id}-saved`}>
             Your questions and answers are saved in <Link to="/history">your history</Link>. The
-            newest 100 are kept. To ask without saving, sign out first.
+            newest 100 are kept. To keep a question out of it, sign out first. The question is then
+            stored without your name.
           </p>
         )}
       </form>

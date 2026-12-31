@@ -13,7 +13,7 @@ import { jsonResponse, mockApi, renderApp, renderAt, requestsMade, slowly } from
 
 const ASK = 'POST /filings/7/ask'
 const NOTE =
-  'Your questions and answers are saved in your history. The newest 100 are kept. To ask without saving, sign out first.'
+  'Your questions and answers are saved in your history. The newest 100 are kept. To keep a question out of it, sign out first. The question is then stored without your name.'
 const SAVED = 'Saved in your history.'
 const ENDED = 'Your sign-in has ended, so this answer was not saved.'
 const NOT_SAVED = 'This answer could not be saved.'
