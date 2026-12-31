@@ -114,6 +114,18 @@ class AskOut(BaseModel):
     citations: list[Citation]
 
 
+class AskedOut(AskOut):
+    """An answer as the page gets it: with what became of it in the reader's history.
+
+    Apart from AskOut, which the evaluation uses too and which knows nothing of readers.
+    """
+
+    saved_id: int | None  # null when nobody was signed in, or when it could not be saved
+    # True only when a token came with the question and it does not work, or stopped
+    # working before the answer was there.
+    sign_in_ended: bool
+
+
 class ComparedFiling(BaseModel):
     """One of the two annual reports being compared, and its Risk Factors section."""
 
@@ -254,3 +266,46 @@ class WatchedCompanyOut(BaseModel):
     # The newest report Footnote has stored, which can be older than the SEC's newest.
     latest_filing: LatestFiling | None
     added_at: datetime
+
+
+class SavedFiling(BaseModel):
+    """The report a saved answer is about, as it was called when the question was asked."""
+
+    id: int
+    form_type: str
+    period_end: date | None
+    filing_date: date
+    company_name: str
+    ticker: str | None
+
+
+class SavedAnswerSummary(BaseModel):
+    """A saved answer in the list, which shows neither the answer nor its sources."""
+
+    id: int
+    question: str
+    answered: bool
+    asked_at: datetime
+    filing: SavedFiling
+
+
+class SavedCitation(BaseModel):
+    """A source as it is stored with a saved answer: the words themselves, and no ids."""
+
+    number: int
+    section_item: str
+    section_title: str
+    text: str
+    excerpt: str
+
+
+class LinkedCitation(SavedCitation):
+    """A source with where to find it in the filing today. Null means: no longer there."""
+
+    section_id: int | None
+    passage_id: int | None
+
+
+class SavedAnswerOut(SavedAnswerSummary):
+    answer: str
+    citations: list[LinkedCitation]

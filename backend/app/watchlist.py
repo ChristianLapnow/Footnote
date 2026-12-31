@@ -76,9 +76,9 @@ def watch(db: Session, user_id: int, company_id: int) -> None:
     the last place. And an account that is being deleted is gone once the lock is free,
     so nothing is added to it.
 
-    Signing in, changing the password and deleting the account take the same lock
-    before they change anything of the reader's. So all of them wait in one line, and
-    no two can each hold what the other one needs.
+    Signing in, changing the password, deleting the account, saving an answer and deleting
+    the whole history take the same lock before they change anything of the reader's. So
+    all of them wait in one line, and no two can each hold what the other one needs.
     """
     locked = db.scalar(select(User.id).where(User.id == user_id).with_for_update())
     if locked is None:

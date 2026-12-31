@@ -6,11 +6,15 @@ import {
   compareCompanies,
   compareRiskFactors,
   deleteAccount,
+  deleteHistory,
+  deleteSavedAnswer,
   getAccount,
   getCompany,
   getFiling,
   getHealth,
+  getHistory,
   getReadyCompanies,
+  getSavedAnswer,
   getSection,
   getWatchlist,
   searchFiling,
@@ -22,7 +26,7 @@ import {
   watchCompany,
 } from './api'
 import { ANN, ANNS_SESSION, BOB } from './test/accounts'
-import { WATCHED } from './test/data'
+import { ANSWER, SAVED_ANSWER, SAVED_ANSWERS, WATCHED } from './test/data'
 import { jsonResponse, mockApi, noContent, requestsMade } from './test/helpers'
 
 /** The Authorization header each request carried, or null, in the order they were made. */
@@ -56,6 +60,10 @@ test('the token goes to the private routes, in a header and never in the address
     'GET /watchlist': [],
     'PUT /watchlist/320193': noContent,
     'DELETE /watchlist/320193': noContent,
+    'GET /history': SAVED_ANSWERS,
+    'GET /history/12': SAVED_ANSWER,
+    'DELETE /history/12': noContent,
+    'DELETE /history': noContent,
     'DELETE /session': noContent,
   })
 
@@ -65,6 +73,10 @@ test('the token goes to the private routes, in a header and never in the address
   await getWatchlist()
   await watchCompany(320193)
   await unwatchCompany(320193)
+  await getHistory()
+  await getSavedAnswer('12')
+  await deleteSavedAnswer(12)
+  await deleteHistory()
   await signOut()
 
   expect(requestsMade(fetchMock)).toEqual([
@@ -74,9 +86,13 @@ test('the token goes to the private routes, in a header and never in the address
     'GET /watchlist',
     'PUT /watchlist/320193',
     'DELETE /watchlist/320193',
+    'GET /history',
+    'GET /history/12',
+    'DELETE /history/12',
+    'DELETE /history',
     'DELETE /session',
   ])
-  expect(authorizationsSent(fetchMock)).toEqual(Array(7).fill('Bearer token-of-ann'))
+  expect(authorizationsSent(fetchMock)).toEqual(Array(11).fill('Bearer token-of-ann'))
   const [, change, remove] = fetchMock.mock.calls.map(([, init]) => init)
   expect(JSON.parse(String(change?.body))).toEqual({
     password: 'the old password',
@@ -98,7 +114,7 @@ test('the token goes to no other route, also when somebody is signed in', async 
     startIngest(7),
     getSection(7, 12),
     searchFiling(7, 'Will demand fall?'),
-    askFiling(7, 'Will demand fall?'),
+    askFiling(7, 'Will demand fall?', null), // asked from a box that nobody was signed in at
     compareRiskFactors(57, 49),
     compareCompanies(49, 71),
     signUp('bob', 'four unrelated plain words'),
@@ -194,4 +210,87 @@ test('the watchlist arrives as the server sent it', async () => {
   mockApi({ 'GET /watchlist': WATCHED })
 
   expect(await getWatchlist()).toEqual(WATCHED)
+})
+
+// ---------- Asking with a sign-in ----------
+
+const ASK = 'POST /filings/7/ask'
+
+test('a question goes with the sign-in it is given, whoever is signed in by now', async () => {
+  rememberSignIn(BOB)
+  const fetchMock = mockApi({ [ASK]: { ...ANSWER, saved_id: 12 } })
+
+  expect(await askFiling(7, 'Will demand fall?', ANN)).toEqual({ ...ANSWER, saved_id: 12 })
+
+  expect(authorizationsSent(fetchMock)).toEqual(['Bearer token-of-ann'])
+  expect(bodySent(fetchMock)).toEqual({ question: 'Will demand fall?' })
+  const [url, init] = fetchMock.mock.calls[0]
+  expect(url).toBe('http://api.test/filings/7/ask') // the token is in the header, not here
+  expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json')
+})
+
+test('a question goes with its sign-in also when the 24 hours ended unnoticed', async () => {
+  // Without the token the server would store the words of a question that was to go in the history.
+  const fetchMock = mockApi({ [ASK]: { ...ANSWER, sign_in_ended: true } })
+
+  await askFiling(7, 'Will demand fall?', { ...ANN, expiresAt: '2020-01-01T12:00:00Z' })
+
+  expect(authorizationsSent(fetchMock)).toEqual(['Bearer token-of-ann'])
+})
+
+test('an answer that says the sign-in has ended signs the reader out, and is not lost', async () => {
+  rememberSignIn(ANN)
+  mockApi({ [ASK]: { ...ANSWER, sign_in_ended: true } })
+
+  expect(await askFiling(7, 'Will demand fall?', ANN)).toEqual({ ...ANSWER, sign_in_ended: true })
+  expect(getSignIn()).toBeNull()
+})
+
+test('an answer that says an old sign-in has ended leaves a newer one alone', async () => {
+  rememberSignIn(BOB)
+  mockApi({ [ASK]: { ...ANSWER, sign_in_ended: true } })
+
+  await askFiling(7, 'Will demand fall?', ANN)
+
+  expect(getSignIn()).toEqual(BOB)
+})
+
+test('an answer that was not saved for another reason leaves the reader signed in', async () => {
+  rememberSignIn(ANN)
+  mockApi({ [ASK]: ANSWER })
+
+  await askFiling(7, 'Will demand fall?', ANN)
+
+  expect(getSignIn()).toEqual(ANN)
+})
+
+// ---------- The history ----------
+
+test('a saved answer that is gone already counts as deleted', async () => {
+  rememberSignIn(ANN)
+  mockApi({
+    'DELETE /history/12': () =>
+      jsonResponse({ detail: 'This saved answer does not exist.' }, 404),
+  })
+
+  await expect(deleteSavedAnswer(12)).resolves.toBeUndefined()
+})
+
+test('any other refusal to delete a saved answer is a failure', async () => {
+  rememberSignIn(ANN)
+  mockApi({ 'DELETE /history/12': () => jsonResponse({ detail: 'The server is busy.' }, 503) })
+
+  await expect(deleteSavedAnswer(12)).rejects.toMatchObject({
+    status: 503,
+    message: 'The server is busy.',
+  })
+})
+
+test('the id of a saved answer, which comes from the address, is encoded', async () => {
+  rememberSignIn(ANN)
+  const fetchMock = mockApi({})
+
+  await getSavedAnswer('1/../../account?x#y').catch(() => {})
+
+  expect(requestsMade(fetchMock)).toEqual(['GET /history/1%2F..%2F..%2Faccount%3Fx%23y'])
 })

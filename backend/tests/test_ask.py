@@ -14,6 +14,7 @@ from app.main import app
 from app.models import Passage, Question
 from tests.fake_sec import FakeSec, filing_row
 from tests.sample_filing import SAMPLE_10K_HTML
+from tests.test_account import new_user
 from tests.test_search import EmbedderThatFailsOnQuestions, WordEmbedder
 
 ARCHIVE = "https://www.sec.gov/Archives/edgar/data/1234567"
@@ -62,8 +63,11 @@ def filing_id(filing_ids: list[int]) -> int:
     return filing_ids[0]
 
 
-def ask(client: TestClient, filing_id: int, question: str = QUESTION) -> httpx2.Response:
-    return client.post(f"/filings/{filing_id}/ask", json={"question": question})
+def ask(
+    client: TestClient, filing_id: int, question: str = QUESTION, token: str | None = None
+) -> httpx2.Response:
+    headers = {} if token is None else {"Authorization": f"Bearer {token}"}
+    return client.post(f"/filings/{filing_id}/ask", json={"question": question}, headers=headers)
 
 
 def questions_stored(db: Session) -> int:
@@ -156,6 +160,8 @@ def test_an_answer_whose_citations_are_all_invented_is_not_shown(
         "answered": False,
         "answer": NOT_FOUND_ANSWER,
         "citations": [],
+        "saved_id": None,
+        "sign_in_ended": False,
     }
 
 
@@ -388,8 +394,9 @@ def test_a_filing_that_cannot_be_searched_does_not_use_up_a_question(
     assert questions_stored(db) == 0
 
 
+@pytest.mark.parametrize("signed_in", [False, True])
 def test_the_database_is_let_go_of_while_the_model_writes(
-    client: TestClient, filing_id: int
+    client: TestClient, filing_id: int, signed_in: bool
 ) -> None:
     """A model can take a minute. Holding a database connection that long would starve the site."""
     from app.db import engine
@@ -402,9 +409,11 @@ def test_the_database_is_let_go_of_while_the_model_writes(
             return super().answer(question, sources)
 
     use(Watching())
+    token = new_user(client) if signed_in else None
 
-    ask(client, filing_id)
+    response = ask(client, filing_id, token=token)
 
+    assert response.status_code == 200
     assert held == [0]
 
 

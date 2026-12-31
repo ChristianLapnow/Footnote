@@ -65,7 +65,7 @@ test('searchFiling sends the question, encoded, to the filing it is about', asyn
 test('askFiling posts the question as JSON to the filing it is about', async () => {
   const fetchMock = mockApi({})
 
-  await askFiling(7, 'What are the risks & costs?').catch(() => {})
+  await askFiling(7, 'What are the risks & costs?', null).catch(() => {})
 
   // A question can be long and is the reader's own words, so it travels in
   // the body, where it is neither logged with the address nor cut short.

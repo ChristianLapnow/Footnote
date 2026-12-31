@@ -9,6 +9,11 @@ export function formatDate(isoDate: string): string {
   return LONG_DATE.format(new Date(isoDate))
 }
 
+/** "2026-12-31T02:30:00Z" becomes "December 30, 2026" in New York: the day the reader had. */
+export function formatDay(moment: string): string {
+  return new Date(moment).toLocaleDateString('en-US', { dateStyle: 'long' })
+}
+
 const FORM_NAMES: Record<string, string> = {
   '10-K': 'Annual report',
   '10-Q': 'Quarterly report',
@@ -25,6 +30,16 @@ export function periodLabel(formType: string, periodEnd: string | null): string 
   if (!periodEnd) return ''
   const span = formType === '10-K' ? 'Year' : 'Quarter'
   return `${span} ended ${formatDate(periodEnd)}`
+}
+
+/** "Apple Inc., Annual report (10-K), Year ended September 28, 2024". */
+export function reportName(report: {
+  company_name: string
+  form_type: string
+  period_end: string | null
+}): string {
+  const period = periodLabel(report.form_type, report.period_end)
+  return [report.company_name, formLabel(report.form_type), period].filter(Boolean).join(', ')
 }
 
 /** "Item 1A. Risk Factors", or just the title for a part without a number. */

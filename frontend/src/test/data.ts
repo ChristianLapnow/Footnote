@@ -4,6 +4,8 @@ import type {
   AskResponse,
   Company,
   FilingDetail,
+  SavedAnswer,
+  SavedAnswerSummary,
   SearchResponse,
   Section,
   WatchedCompany,
@@ -119,6 +121,8 @@ export const ANSWER: AskResponse = {
       excerpt: '…It also sells services.',
     },
   ],
+  saved_id: null,
+  sign_in_ended: false,
 }
 
 /** What the API sends when the filing does not answer the question. */
@@ -127,6 +131,8 @@ export const NO_ANSWER: AskResponse = {
   answered: false,
   answer: 'This filing does not appear to answer that question.',
   citations: [],
+  saved_id: null,
+  sign_in_ended: false,
 }
 
 // ---------- Comparing Risk Factors between two annual reports ----------
@@ -355,3 +361,70 @@ export const WATCHED: WatchedCompany[] = [
     added_at: '2026-12-30T11:00:00Z',
   },
 ]
+
+/** Two answers Ann saved, in the order the API sends them: newest first. */
+export const SAVED_ANSWERS: SavedAnswerSummary[] = [
+  {
+    id: 12,
+    question: 'Will demand fall?',
+    answered: true,
+    asked_at: '2026-12-30T12:00:00Z',
+    filing: {
+      id: 7,
+      form_type: '10-K',
+      period_end: '2024-09-28',
+      filing_date: '2024-11-01',
+      company_name: 'Apple Inc.',
+      ticker: 'AAPL',
+    },
+  },
+  {
+    id: 11,
+    question: 'Who is the auditor?',
+    answered: false,
+    asked_at: '2026-12-29T12:00:00Z',
+    filing: {
+      id: 50,
+      form_type: '10-Q',
+      period_end: '2025-09-30',
+      filing_date: '2025-10-16',
+      company_name: 'United Airlines Holdings, Inc.',
+      ticker: 'UAL',
+    },
+  },
+]
+
+/** The first of them, opened: one source for each way a link can turn out, and a [9] without any. */
+export const SAVED_ANSWER: SavedAnswer = {
+  ...SAVED_ANSWERS[0],
+  answer: 'Demand may fall [1]. Services are sold [2].\nShops may close [3]. Nothing says when [9].',
+  citations: [
+    {
+      number: 1,
+      section_item: 'Item 1A',
+      section_title: 'Risk Factors',
+      text: 'Demand for phones may fall.',
+      excerpt: 'Demand for phones may fall.',
+      section_id: 13,
+      passage_id: 103,
+    },
+    {
+      number: 2,
+      section_item: 'Item 1',
+      section_title: 'Business',
+      text: 'The Company designs phones.\nIt also sells services.',
+      excerpt: '…It also sells services.',
+      section_id: 12,
+      passage_id: null,
+    },
+    {
+      number: 3,
+      section_item: 'Item 2',
+      section_title: 'Properties',
+      text: 'Shops are rented.',
+      excerpt: 'Shops are rented.',
+      section_id: null,
+      passage_id: null,
+    },
+  ],
+}

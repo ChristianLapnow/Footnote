@@ -29,6 +29,7 @@ from tests.conftest import TEST_DATABASE_URL, create_database_if_missing
 ACCOUNT_TABLES = {"users", "sessions", "account_attempts"}
 TABLES_BEFORE_ACCOUNTS = ("companies", "filings", "sections", "passages", "questions")
 TABLES_BEFORE_THE_WATCHLIST = (*TABLES_BEFORE_ACCOUNTS, "users", "sessions", "account_attempts")
+TABLES_BEFORE_THE_HISTORY = (*TABLES_BEFORE_THE_WATCHLIST, "watched_companies")
 
 
 def test_migrated_database_matches_the_models() -> None:
@@ -109,13 +110,26 @@ def watch_the_stored_company(own_engine: Engine) -> None:
         )
 
 
+def save_an_answer(own_engine: Engine) -> None:
+    """The stored reader asked about the stored filing."""
+    with own_engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO saved_answers (user_id, filing_id, question, answered, answer, "
+                "citations, company_name, form_type, filing_date) "
+                "SELECT users.id, filings.id, 'Did revenue grow?', true, 'Yes [1].', "
+                "'[]', 'Example Corp', form_type, filing_date FROM users, filings"
+            )
+        )
+
+
 def stored_rows(
     own_engine: Engine, tables: tuple[str, ...] = TABLES_BEFORE_ACCOUNTS
 ) -> dict[str, list[str]]:
     """Everything in these tables, as PostgreSQL writes it out."""
     with own_engine.connect() as connection:
         return {
-            table: list(connection.scalars(text(f"SELECT t::text FROM {table} t ORDER BY id")))
+            table: list(connection.scalars(text(f"SELECT t::text FROM {table} t ORDER BY 1")))
             for table in tables
         }
 
@@ -189,5 +203,45 @@ def test_a_watched_company_goes_with_its_reader_and_with_the_company(
     with own_database.begin() as connection:
         connection.execute(text(f"DELETE FROM {deleted_from}"))
         left = connection.scalar(text("SELECT count(*) FROM watched_companies"))
+
+    assert left == 0
+
+
+def test_the_history_is_added_and_removed_without_touching_any_other_table(
+    own_database: Engine,
+) -> None:
+    alembic = Config("alembic.ini")
+    command.upgrade(alembic, "0005")
+    store_a_filing(own_database)
+    store_a_reader(own_database)
+    watch_the_stored_company(own_database)
+    before = stored_rows(own_database, TABLES_BEFORE_THE_HISTORY)
+    assert all(len(rows) == 1 for rows in before.values())
+
+    command.upgrade(alembic, "0006")
+    save_an_answer(own_database)
+    assert stored_rows(own_database, TABLES_BEFORE_THE_HISTORY) == before
+
+    command.downgrade(alembic, "0005")
+    assert "saved_answers" not in inspect(own_database).get_table_names()
+    assert stored_rows(own_database, TABLES_BEFORE_THE_HISTORY) == before
+
+    command.upgrade(alembic, "0006")
+    assert "saved_answers" in inspect(own_database).get_table_names()
+    assert stored_rows(own_database, TABLES_BEFORE_THE_HISTORY) == before
+
+
+@pytest.mark.parametrize("deleted_from", ["users", "filings"])
+def test_a_saved_answer_goes_with_its_reader_and_with_the_filing(
+    own_database: Engine, deleted_from: str
+) -> None:
+    command.upgrade(Config("alembic.ini"), "head")
+    store_a_filing(own_database)
+    store_a_reader(own_database)
+    save_an_answer(own_database)
+
+    with own_database.begin() as connection:
+        connection.execute(text(f"DELETE FROM {deleted_from}"))
+        left = connection.scalar(text("SELECT count(*) FROM saved_answers"))
 
     assert left == 0

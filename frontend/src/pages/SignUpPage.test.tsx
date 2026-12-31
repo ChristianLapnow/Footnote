@@ -36,7 +36,9 @@ test('the page says what an account is for', () => {
   mockApi({})
   renderApp('/sign-up')
 
-  expect(screen.getByText('An account keeps a list of companies you watch.')).toBeInTheDocument()
+  expect(
+    screen.getByText('An account keeps a list of companies you watch and the answers you get.'),
+  ).toBeInTheDocument()
 })
 
 test('the reader is told, before the button, that a forgotten password cannot be reset', () => {

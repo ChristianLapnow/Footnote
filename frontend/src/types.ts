@@ -96,14 +96,24 @@ export interface SearchResponse {
 }
 
 /** A passage an answer rests on. `number` is the n of the [n] markers in the answer. */
-export interface Citation {
+export interface Source {
   number: number
-  passage_id: number
-  section_id: number
   section_item: string
   section_title: string
   text: string
   excerpt: string // the few lines of `text` closest to the question and the answer
+}
+
+/** A source of an answer that was just written: the passage is in the filing. */
+export interface Citation extends Source {
+  passage_id: number
+  section_id: number
+}
+
+/** A source of a saved answer, and where its words are in the filing today. */
+export interface SavedCitation extends Source {
+  passage_id: number | null // null when no passage has exactly these words any more
+  section_id: number | null // null when the section is gone as well
 }
 
 /** A written answer to a question about one filing, with the passages it cites. */
@@ -112,6 +122,30 @@ export interface AskResponse {
   answered: boolean // false when the filing does not answer the question
   answer: string // text with [n] markers; when not answered, a sentence saying so
   citations: Citation[]
+  saved_id: number | null // its number in the reader’s history, or null when it was not saved
+  sign_in_ended: boolean // true when it was asked with a sign-in that no longer works
+}
+
+/** A line of the reader’s history: a question they asked, and the report it was about. */
+export interface SavedAnswerSummary {
+  id: number
+  question: string
+  answered: boolean
+  asked_at: string // a moment such as "2026-12-30T16:12:00Z"
+  filing: {
+    id: number
+    form_type: string
+    period_end: string | null
+    filing_date: string
+    company_name: string
+    ticker: string | null
+  }
+}
+
+/** A saved answer, opened. The words are those of the day it was asked. */
+export interface SavedAnswer extends SavedAnswerSummary {
+  answer: string
+  citations: SavedCitation[]
 }
 
 /**

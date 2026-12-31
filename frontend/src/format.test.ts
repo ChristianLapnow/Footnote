@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest'
-import { formatDate, formLabel, periodLabel, sectionHeading } from './format'
+import { afterEach, expect, test, vi } from 'vitest'
+import { formatDate, formatDay, formLabel, periodLabel, reportName, sectionHeading } from './format'
 
 test('formatDate writes an ISO date out in full, without shifting it by a time zone', () => {
   expect(formatDate('2024-09-28')).toBe('September 28, 2024')
@@ -20,4 +20,26 @@ test('periodLabel says which year or quarter a report covers', () => {
 test('sectionHeading joins the item number and the title', () => {
   expect(sectionHeading({ item: 'Item 1A', title: 'Risk Factors' })).toBe('Item 1A. Risk Factors')
   expect(sectionHeading({ item: '', title: 'Cover page' })).toBe('Cover page')
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
+test.each([
+  ['America/New_York', 'December 30, 2026'],
+  ['Europe/Berlin', 'December 31, 2026'],
+])('a moment is shown as the day it was where the reader is: %s', (zone, day) => {
+  vi.stubEnv('TZ', zone)
+
+  expect(formatDay('2026-12-31T02:30:00Z')).toBe(day)
+})
+
+test.each([
+  ['2024-09-28', 'Apple Inc., Annual report (10-K), Year ended September 28, 2024'],
+  [null, 'Apple Inc., Annual report (10-K)'],
+])('a report is named after its company, its kind and its period: %s', (period_end, name) => {
+  const report = { company_name: 'Apple Inc.', form_type: '10-K', period_end }
+
+  expect(reportName(report)).toBe(name)
 })

@@ -7,6 +7,7 @@ import {
   getSignIn,
   ignoreEarlierForms,
   SIGN_IN_ENDED,
+  type SignIn,
 } from './account'
 import type {
   Account,
@@ -17,6 +18,8 @@ import type {
   Health,
   NewSession,
   ReadyCompany,
+  SavedAnswer,
+  SavedAnswerSummary,
   SearchResponse,
   Section,
   WatchedCompany,
@@ -59,6 +62,13 @@ function post(body: object): RequestInit {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   }
+}
+
+/** A request that carries the token, which proves to the API who is asking. */
+function withToken(token: string, init?: RequestInit): RequestInit {
+  const headers = new Headers(init?.headers)
+  headers.set('Authorization', `Bearer ${token}`)
+  return { ...init, headers }
 }
 
 /** The sentence to show when a request fails. */
@@ -108,9 +118,26 @@ export function searchFiling(filingId: number, question: string): Promise<Search
  *
  * A model writes the answer, which can take half a minute. The question goes
  * in the body: it is the reader's own words, and addresses get logged.
+ *
+ * `askingAs` is the sign-in the question box showed, or null. The server saves the
+ * answer in the history of that reader. It is not looked up here, because the sign-in
+ * may have ended since, unnoticed. The question would then go out as one from somebody
+ * signed out, and the server keeps the words of those.
  */
-export function askFiling(filingId: number, question: string): Promise<AskResponse> {
-  return request<AskResponse>(`/filings/${filingId}/ask`, post({ question }))
+export async function askFiling(
+  filingId: number,
+  question: string,
+  askingAs: SignIn | null,
+): Promise<AskResponse> {
+  const init = post({ question })
+  if (askingAs === null) return request<AskResponse>(`/filings/${filingId}/ask`, init)
+  const answer = await request<AskResponse>(
+    `/filings/${filingId}/ask`,
+    withToken(askingAs.token, init),
+  )
+  // Asking never fails because of the token, so this is how the page learns that it is over.
+  if (answer.sign_in_ended) forgetSignInWith(askingAs.token)
+  return answer
 }
 
 // ---------- Comparing Risk Factors between two annual reports ----------
@@ -139,16 +166,20 @@ export function compareCompanies(firstId: number, secondId: number): Promise<Com
 // ---------- Accounts ----------
 
 /**
- * A request only a signed-in reader can make. It carries the token, which no
- * other request does: a route that does not need it should never see it.
+ * A request only a signed-in reader can make. These carry the token, and so does a
+ * question asked while signed in. No other request does: a route that does not need
+ * the token should never see it.
  */
 async function privateRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const current = getSignIn()
-  if (current === null) throw new ApiError(SIGN_IN_ENDED, 401) // the answer is known already
-  const headers = new Headers(init?.headers)
-  headers.set('Authorization', `Bearer ${current.token}`)
+  if (current === null) {
+    // The answer is known already. If the time ran out without the page noticing, as when the
+    // computer slept, it notices now.
+    forgetSignIn()
+    throw new ApiError(SIGN_IN_ENDED, 401)
+  }
   try {
-    return await request<T>(path, { ...init, headers })
+    return await request<T>(path, withToken(current.token, init))
   } catch (error) {
     // 401 means this token no longer works, so the page must not go on claiming it does.
     if (error instanceof ApiError && error.status === 401) forgetSignInWith(current.token)
@@ -215,4 +246,31 @@ export function watchCompany(cik: number): Promise<void> {
 /** Take a company off the watchlist. It succeeds too when another tab took it off already. */
 export function unwatchCompany(cik: number): Promise<void> {
   return privateRequest<void>(`/watchlist/${cik}`, { method: 'DELETE' })
+}
+
+// ---------- The question history of whoever is signed in ----------
+
+/** The questions whose answers are saved, newest first. The answers themselves are not in it. */
+export function getHistory(): Promise<SavedAnswerSummary[]> {
+  return privateRequest<SavedAnswerSummary[]>('/history')
+}
+
+/** One saved answer. The id is a string because it comes from the address, where it can be anything. */
+export function getSavedAnswer(id: string): Promise<SavedAnswer> {
+  return privateRequest<SavedAnswer>(`/history/${encodeURIComponent(id)}`)
+}
+
+/** Delete one saved answer. */
+export async function deleteSavedAnswer(id: number): Promise<void> {
+  try {
+    await privateRequest<void>(`/history/${id}`, { method: 'DELETE' })
+  } catch (error) {
+    // 404: another tab has deleted it already, which is what was asked for.
+    if (!(error instanceof ApiError && error.status === 404)) throw error
+  }
+}
+
+/** Delete every saved answer of the reader. It succeeds too when there is none. */
+export function deleteHistory(): Promise<void> {
+  return privateRequest<void>('/history', { method: 'DELETE' })
 }
