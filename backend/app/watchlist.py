@@ -1,7 +1,8 @@
 """The watchlist: which companies a reader watches, and the newest report of each.
 
 All of it comes from Footnote's own tables. The SEC is asked only when somebody
-opens the page of a company, so a newer report than the one listed may exist.
+opens the page of a company or compares its reports, so a newer report than the one
+listed may exist.
 
 None of these functions commits. The route does.
 """

@@ -899,8 +899,9 @@ request is checking its password, that request is refused: with 401 or 403, as i
 wrong, or with 409, which asks to try again, if the stored hash was made with older settings.
 
 An account request with a missing field gets 400. Every answer about an account or a watchlist carries
-`Cache-Control: no-store`, refusals too, which tells browsers not to keep a copy. Only an error the code
-did not expect, such as a database that cannot be reached, comes without it.
+`Cache-Control: no-store`, refusals too, which tells browsers not to keep a copy. Two kinds of answer
+come without it: an error the code did not expect, such as a database that cannot be reached, and the
+answer to an address or a method that does not exist. Neither says anything about a reader.
 
 A request that says it is larger than 64 KB is refused with 413 before anything is done, whatever it
 asks for. One that does not say its size is refused once more than that has been read. For a request
@@ -1166,11 +1167,12 @@ env.example            every setting, explained
 
 - **It does not tell you about new reports.** There are no emails and no alerts. The home page shows the
   newest report Footnote has stored, and Footnote asks the SEC for new ones only when somebody opens
-  the company's page, at most once a day. A newer report may exist, and the page says so.
+  the company's page or compares its reports, at most once a day. A newer report may exist, and the page says so.
 - At most 50 companies for each account.
 - Only companies somebody has looked up on this server can be watched. Opening a company's page does that.
 - A list open in one tab does not change when a company is added or removed in another, until the
-  page is opened again.
+  page is opened again. The same can happen in one tab, to a reader who presses the button and leaves
+  for the home page before the server has answered.
 
 ### Financial tables are flattened to text
 
