@@ -7,7 +7,7 @@ import { getSignIn, rememberSignIn } from '../account'
 import App, { AppRoutes } from '../App'
 import { ACCOUNTS_ON, ANN, ANNS_SESSION } from '../test/accounts'
 import { APPLE, READY_FILING, RISK_FACTORS } from '../test/data'
-import { jsonResponse, mockApi, noContent, renderApp, requestsMade } from '../test/helpers'
+import { jsonResponse, mockApi, noContent, renderApp, requestsMade, slowly } from '../test/helpers'
 
 const PASSWORD = 'four unrelated plain words'
 
@@ -16,16 +16,6 @@ async function signInAs(username: string, password = PASSWORD) {
   await userEvent.type(screen.getByLabelText('Username'), username)
   await userEvent.type(screen.getByLabelText('Password'), password)
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-}
-
-/** A route whose answer comes when the test says so. */
-function slowly() {
-  let answer: (response: Response) => void = () => {}
-  const route = () =>
-    new Promise<Response>((resolve) => {
-      answer = resolve
-    })
-  return { route, answer: (response: Response) => act(async () => answer(response)) }
 }
 
 function signInRequests(fetchMock: ReturnType<typeof mockApi>) {

@@ -219,8 +219,8 @@ function DeleteAccount({ username, onDeleted }: { username: string; onDeleted: (
         Delete your account
       </h2>
       <p className="account__line" id={`${id}-what`}>
-        This removes your username, your password and every sign-in from Footnote’s database. It
-        cannot be undone. Backups of the database may keep a copy for a while.
+        This removes your username, your password, your watchlist and every sign-in from Footnote’s
+        database. It cannot be undone. Backups of the database may keep a copy for a while.
       </p>
       <WhoseAccount username={username} />
       <Field

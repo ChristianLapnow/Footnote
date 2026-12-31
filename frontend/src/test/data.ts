@@ -1,6 +1,13 @@
 // Example API responses shared by the page tests.
 
-import type { AskResponse, Company, FilingDetail, SearchResponse, Section } from '../types'
+import type {
+  AskResponse,
+  Company,
+  FilingDetail,
+  SearchResponse,
+  Section,
+  WatchedCompany,
+} from '../types'
 
 export const APPLE: Company = {
   cik: 320193,
@@ -323,3 +330,28 @@ export const COMPANIES_COMPARISON: CompaniesComparison = {
     },
   ],
 }
+
+/** A watchlist, in the order the API sends it: by name. The first company has no reports yet. */
+export const WATCHED: WatchedCompany[] = [
+  {
+    cik: 2000001,
+    name: 'Acme Rockets Corp',
+    tickers: ['ACME'],
+    latest_filing: null,
+    added_at: '2026-12-30T13:00:00Z',
+  },
+  {
+    cik: 320193,
+    name: 'Apple Inc.',
+    tickers: ['AAPL'],
+    latest_filing: { form_type: '10-K', filing_date: '2026-10-30' },
+    added_at: '2026-12-30T12:00:00Z',
+  },
+  {
+    cik: 100517,
+    name: 'United Airlines Holdings, Inc.',
+    tickers: ['UAL'],
+    latest_filing: { form_type: '10-Q', filing_date: '2026-10-16' },
+    added_at: '2026-12-30T11:00:00Z',
+  },
+]

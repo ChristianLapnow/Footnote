@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { getSignIn, rememberSignIn } from './account'
+import { forgetSignIn, getSignIn, rememberSignIn } from './account'
 import {
   askFiling,
   changePassword,
@@ -12,13 +12,18 @@ import {
   getHealth,
   getReadyCompanies,
   getSection,
+  getWatchlist,
   searchFiling,
+  SignInEnded,
   signIn,
   signOut,
   signUp,
   startIngest,
+  unwatchCompany,
+  watchCompany,
 } from './api'
-import { ANN, ANNS_SESSION } from './test/accounts'
+import { ANN, ANNS_SESSION, BOB } from './test/accounts'
+import { WATCHED } from './test/data'
 import { jsonResponse, mockApi, noContent, requestsMade } from './test/helpers'
 
 /** The Authorization header each request carried, or null, in the order they were made. */
@@ -49,21 +54,30 @@ test('the token goes to the private routes, in a header and never in the address
     'GET /account': { username: 'ann', created_at: '2026-12-30T12:00:00Z' },
     'POST /account/password': noContent,
     'POST /account/delete': noContent,
+    'GET /watchlist': [],
+    'PUT /watchlist/320193': noContent,
+    'DELETE /watchlist/320193': noContent,
     'DELETE /session': noContent,
   })
 
   await getAccount()
   await changePassword('the old password', 'the new password')
   await deleteAccount('the new password')
+  await getWatchlist()
+  await watchCompany(320193)
+  await unwatchCompany(320193)
   await signOut()
 
   expect(requestsMade(fetchMock)).toEqual([
     'GET /account',
     'POST /account/password',
     'POST /account/delete',
+    'GET /watchlist',
+    'PUT /watchlist/320193',
+    'DELETE /watchlist/320193',
     'DELETE /session',
   ])
-  expect(authorizationsSent(fetchMock)).toEqual(Array(4).fill('Bearer token-of-ann'))
+  expect(authorizationsSent(fetchMock)).toEqual(Array(7).fill('Bearer token-of-ann'))
   const [, change, remove] = fetchMock.mock.calls.map(([, init]) => init)
   expect(JSON.parse(String(change?.body))).toEqual({
     password: 'the old password',
@@ -140,12 +154,11 @@ test('a late refusal of an old token does not end the sign-in made after it', as
   })
   const late = getAccount()
 
-  const bob = { ...ANN, username: 'bob', token: 'token-of-bob' }
-  rememberSignIn(bob)
+  rememberSignIn(BOB)
   refuse(jsonResponse({ detail: 'Your sign-in has ended. Sign in again.' }, 401))
 
   await expect(late).rejects.toMatchObject({ status: 401 })
-  expect(getSignIn()).toEqual(bob)
+  expect(getSignIn()).toEqual(BOB)
 })
 
 test('with nobody signed in, a private route is not even asked', async () => {
@@ -175,4 +188,34 @@ test('signing out where the server had already ended the sign-in is a success', 
   })
 
   await expect(signOut()).resolves.toBeUndefined()
+})
+
+test('the watchlist arrives as the server sent it', async () => {
+  rememberSignIn(ANN)
+  mockApi({ 'GET /watchlist': WATCHED })
+
+  expect(await getWatchlist()).toEqual(WATCHED)
+})
+
+// A page that loses its reader this way has to say so. After signing out there is nothing to say.
+test.each([
+  ['the reader was still signed in', () => {}, true],
+  ['the reader had signed out', forgetSignIn, false],
+  ['somebody else had signed in', () => rememberSignIn(BOB), false],
+])('a refused token (401) says that the sign-in ended if %s', async (_when, meanwhile, ended) => {
+  rememberSignIn(ANN)
+  let refuse: (response: Response) => void = () => {}
+  mockApi({
+    'PUT /watchlist/320193': () => new Promise<Response>((resolve) => (refuse = resolve)),
+  })
+  const press = watchCompany(320193).catch((problem: unknown) => problem)
+
+  meanwhile()
+  refuse(jsonResponse({ detail: 'Your sign-in has ended. Sign in again.' }, 401))
+
+  expect(await press).toMatchObject({
+    status: 401,
+    message: 'Your sign-in has ended. Sign in again.',
+  })
+  expect((await press) instanceof SignInEnded).toBe(ended)
 })

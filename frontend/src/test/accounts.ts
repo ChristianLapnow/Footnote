@@ -19,3 +19,6 @@ export const ANN: SignIn = {
   token: 'token-of-ann',
   expiresAt: '2099-12-31T12:00:00Z',
 }
+
+/** Somebody else, who signs in after Ann on the same page. */
+export const BOB: SignIn = { ...ANN, username: 'bob', token: 'token-of-bob' }

@@ -1527,3 +1527,88 @@ a:hover {
     flex-basis: 100%;
   }
 }
+
+/* ---------- Watching companies ---------- */
+
+/* Under the title of a company: the button, and beside it what became of the last press.
+   As high as the button from the start, so the page does not jump when that arrives. */
+.watch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-height: 3.25rem;
+  margin-top: var(--space-4);
+}
+
+/* As easy to hit as the button that would stand here. */
+.watch__sign-in {
+  padding: var(--space-3) 0;
+  font-weight: 700;
+}
+
+.watchlist {
+  margin-top: var(--space-8);
+}
+
+.watchlist__heading {
+  font-size: var(--text-large);
+  font-weight: 700;
+}
+
+.watchlist__line {
+  margin-top: var(--space-3);
+}
+
+/* Set like the register of filings: a heavy rule on top, a hairline under every row. */
+.watchlist__list {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--rule-heavy);
+}
+
+.watchlist__item {
+  position: relative; /* the link below covers the row it is in */
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-2);
+  border-bottom: var(--rule-light);
+}
+
+.watchlist__item:has(.watchlist__link):hover {
+  background: var(--tint);
+}
+
+.watchlist__name {
+  justify-self: start;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.watchlist__link {
+  text-decoration: none;
+}
+
+.watchlist__item:hover .watchlist__link {
+  text-decoration: underline;
+}
+
+/* The whole row can be clicked or tapped, and still the link is called by the name alone. */
+.watchlist__link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.watchlist__newest {
+  font-size: var(--text-small);
+  color: var(--ink-muted);
+}
+
+.watchlist__note {
+  margin-top: var(--space-4);
+  max-width: 60ch;
+  font-size: var(--text-small);
+  color: var(--ink-muted);
+}

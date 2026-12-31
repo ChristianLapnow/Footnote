@@ -9,6 +9,7 @@ import { PageTitle } from './PageTitle'
 
 interface AccountFormProps {
   title: string
+  lede?: string // what this is for, under the title
   button: string
   waitingFor: string // what to say while the server works on it
   passwordKind: 'current-password' | 'new-password' // for password managers
@@ -22,6 +23,7 @@ interface AccountFormProps {
 /** The form that signing in and signing up share: a username, a password, and back to where you were. */
 export function AccountForm({
   title,
+  lede,
   button,
   waitingFor,
   passwordKind,
@@ -103,6 +105,7 @@ export function AccountForm({
     <section className="account">
       <PageTitle>{title}</PageTitle>
       <h1 className="title">{title}</h1>
+      {lede && <p className="account__line">{lede}</p>}
       <form
         onSubmit={(event) => {
           event.preventDefault() // stay on the page instead of reloading it

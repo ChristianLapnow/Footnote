@@ -85,9 +85,14 @@ export function forgetSignIn(): void {
   tellListeners()
 }
 
-/** Forget the sign-in with this token. If the reader has signed in again since, that newer one stays. */
-export function forgetSignInWith(token: string): void {
-  if (current?.token === token) forgetSignIn()
+/**
+ * Forget the sign-in with this token. If the reader has signed out or in again since,
+ * nothing changes, and the answer is false.
+ */
+export function forgetSignInWith(token: string): boolean {
+  if (current?.token !== token) return false
+  forgetSignIn()
+  return true
 }
 
 /** `getSignIn` for components: they are drawn again when somebody signs in or out. */

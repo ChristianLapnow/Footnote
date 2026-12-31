@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react'
+import { act, render } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { MemoryRouter, type InitialEntry } from 'react-router'
 import { vi } from 'vitest'
@@ -42,6 +42,15 @@ export function mockApi(routes: Record<string, Answer>) {
   })
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
+}
+
+/** A route whose answers come when the test says so. The oldest request is answered first. */
+export function slowly() {
+  const waiting: ((response: Response) => void)[] = []
+  return {
+    route: () => new Promise<Response>((resolve) => waiting.push(resolve)),
+    answer: (response: Response) => act(async () => waiting.shift()!(response)),
+  }
 }
 
 /** The requests a fake API received, as "METHOD /path" strings. */

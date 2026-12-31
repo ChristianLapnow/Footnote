@@ -18,6 +18,15 @@ export interface Account {
   created_at: string
 }
 
+/** A company on the reader’s watchlist, with the newest report Footnote knows of. */
+export interface WatchedCompany {
+  cik: number
+  name: string
+  tickers: string[] // can be empty: such a company has no page here
+  latest_filing: { form_type: string; filing_date: string } | null // null when there is none yet
+  added_at: string
+}
+
 /** How far a filing has come from "the SEC has it" to "we can show it". */
 export type FilingStatus = 'listed' | 'ingesting' | 'ready' | 'failed'
 

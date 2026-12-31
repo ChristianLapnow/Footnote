@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { getReadyCompanies } from '../api'
 import { TickerSearch } from '../components/TickerSearch'
+import { Watchlist } from '../components/Watchlist'
 import type { ReadyCompany } from '../types'
 
 export function HomePage() {
@@ -30,6 +31,7 @@ export function HomePage() {
         Discussion and Analysis.
       </p>
       <TickerSearch />
+      <Watchlist />
       {ready.length > 0 && (
         <div className="ready">
           <p className="ready__lead">Ready to read now:</p>

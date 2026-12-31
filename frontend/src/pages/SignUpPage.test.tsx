@@ -32,6 +32,13 @@ test('the boxes have labels, say what is asked of them, and offer to make up a p
   expect(password).toHaveAccessibleDescription(/At least 15 characters/)
 })
 
+test('the page says what an account is for', () => {
+  mockApi({})
+  renderApp('/sign-up')
+
+  expect(screen.getByText('An account keeps a list of companies you watch.')).toBeInTheDocument()
+})
+
 test('the reader is told, before the button, that a forgotten password cannot be reset', () => {
   mockApi({})
   renderApp('/sign-up')
