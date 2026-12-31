@@ -319,6 +319,60 @@ test('a press after the time of the sign-in ran out unnoticed says that it ended
   expect(watchlistRequests(fetchMock)).toEqual(['GET /watchlist'])
 })
 
+test.each([
+  ['saved', () => noContent()],
+  ['refused', refused],
+])('24 hours that end while a press waits are said to have ended, and nothing looks saved: %s', async (_how, late) => {
+  const { route, answer } = slowly()
+  mockWatchApi({ 'PUT /watchlist/320193': route })
+  vi.useFakeTimers({ now: new Date('2026-12-30T12:00:00Z'), shouldAdvanceTime: true })
+  rememberSignIn({ ...ANN, expiresAt: '2026-12-31T12:00:00Z' })
+  renderApp('/company/AAPL')
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  await user.click(await main().findByRole('button', { name: 'Watch' }))
+
+  act(() => void vi.advanceTimersByTime(24 * 60 * 60 * 1000))
+  expect(getSignIn()).toBeNull()
+  const expectEnded = () => {
+    expect(main().getByRole('alert')).toHaveTextContent(ENDED)
+    expect(main().getByRole('link', { name: SIGN_IN_TO_WATCH })).toHaveFocus()
+    expect(button()).not.toBeInTheDocument()
+  }
+  expectEnded() // at once, without waiting for the answer
+
+  await answer(late())
+  expectEnded()
+})
+
+test('a sign-in that another request finds to be over while a press waits is said to have ended', async () => {
+  const account = slowly()
+  const press = slowly()
+  mockWatchApi({ 'GET /account': account.route, 'PUT /watchlist/320193': press.route })
+  rememberSignIn(ANN)
+  renderApp('/company/AAPL')
+  await userEvent.click(await main().findByRole('button', { name: 'Watch' }))
+
+  await account.answer(refused())
+  expect(main().getByRole('alert')).toHaveTextContent(ENDED)
+
+  await press.answer(refused())
+  expect(main().getByRole('alert')).toHaveTextContent(ENDED)
+  expect(button()).not.toBeInTheDocument()
+})
+
+test('a sign-in that ends when nothing was pressed only leaves the way to sign in', async () => {
+  mockWatchApi()
+  rememberSignIn(ANN)
+  renderApp('/company/AAPL')
+  await userEvent.click(await main().findByRole('button', { name: 'Watch' }))
+  await main().findByRole('button', { name: 'Stop watching' }) // answered, so over and done with
+
+  act(() => forgetSignIn())
+
+  expect(main().getByRole('link', { name: SIGN_IN_TO_WATCH })).toBeInTheDocument()
+  expect(main().queryByRole('alert')).not.toBeInTheDocument()
+})
+
 test('a watchlist refused because the sign-in is over leaves the way to sign in', async () => {
   mockWatchApi({ 'GET /watchlist': refused, 'GET /account': refused })
   rememberSignIn(ANN)
@@ -334,15 +388,24 @@ test('a watchlist refused because the sign-in is over leaves the way to sign in'
 test.each([
   ['saved', () => noContent()],
   ['refused', refused],
-])('somebody who signed out sees nothing of a press answered later: %s', async (_how, late) => {
+])('somebody who went to sign out and came back sees nothing of a press answered later: %s', async (_how, late) => {
   const { route, answer } = slowly()
-  mockWatchApi({ 'PUT /watchlist/320193': route })
+  mockWatchApi({ 'PUT /watchlist/320193': route, 'DELETE /session': noContent })
   rememberSignIn(ANN)
-  renderApp('/company/AAPL')
+  renderAt(
+    '/company/AAPL',
+    <>
+      <AppRoutes />
+      <Link to="/company/AAPL">Back to AAPL</Link>
+    </>,
+  )
   await userEvent.click(await main().findByRole('button', { name: 'Watch' }))
+  await userEvent.click(screen.getByRole('link', { name: 'ann' }))
+  await userEvent.click(await main().findByRole('button', { name: 'Sign out' }))
+  await waitFor(() => expect(getSignIn()).toBeNull())
+  await userEvent.click(screen.getByRole('link', { name: 'Back to AAPL' }))
+  await main().findByRole('link', { name: SIGN_IN_TO_WATCH })
 
-  act(() => forgetSignIn())
-  expect(button()).not.toBeInTheDocument() // at once, without waiting for the answer
   await answer(late())
 
   expect(button()).not.toBeInTheDocument()

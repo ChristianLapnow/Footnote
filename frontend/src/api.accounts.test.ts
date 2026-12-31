@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { forgetSignIn, getSignIn, rememberSignIn } from './account'
+import { getSignIn, rememberSignIn } from './account'
 import {
   askFiling,
   changePassword,
@@ -14,7 +14,6 @@ import {
   getSection,
   getWatchlist,
   searchFiling,
-  SignInEnded,
   signIn,
   signOut,
   signUp,
@@ -195,27 +194,4 @@ test('the watchlist arrives as the server sent it', async () => {
   mockApi({ 'GET /watchlist': WATCHED })
 
   expect(await getWatchlist()).toEqual(WATCHED)
-})
-
-// A page that loses its reader this way has to say so. After signing out there is nothing to say.
-test.each([
-  ['the reader was still signed in', () => {}, true],
-  ['the reader had signed out', forgetSignIn, false],
-  ['somebody else had signed in', () => rememberSignIn(BOB), false],
-])('a refused token (401) says that the sign-in ended if %s', async (_when, meanwhile, ended) => {
-  rememberSignIn(ANN)
-  let refuse: (response: Response) => void = () => {}
-  mockApi({
-    'PUT /watchlist/320193': () => new Promise<Response>((resolve) => (refuse = resolve)),
-  })
-  const press = watchCompany(320193).catch((problem: unknown) => problem)
-
-  meanwhile()
-  refuse(jsonResponse({ detail: 'Your sign-in has ended. Sign in again.' }, 401))
-
-  expect(await press).toMatchObject({
-    status: 401,
-    message: 'Your sign-in has ended. Sign in again.',
-  })
-  expect((await press) instanceof SignInEnded).toBe(ended)
 })

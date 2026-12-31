@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useOutletContext } from 'react-router'
-import { SIGN_IN_ENDED, useSignIn } from '../account'
-import { errorMessage, getWatchlist, SignInEnded, unwatchCompany, watchCompany } from '../api'
+import { getSignIn, SIGN_IN_ENDED, useSignIn } from '../account'
+import { errorMessage, getWatchlist, unwatchCompany, watchCompany } from '../api'
 import type { PageContext } from './Layout'
 
 /** On the page of a company: the button to watch it, or the way to sign in for that. */
@@ -9,9 +9,13 @@ export function WatchButton({ cik }: { cik: number }) {
   const signIn = useSignIn()
   const { accountsOn } = useOutletContext<PageContext>()
   const { pathname, search } = useLocation()
-  // Whether the reader pressed the button and it turned out that their sign-in was over.
-  const [ended, setEnded] = useState(false)
+  // The token of the sign-in that the button was pressed with, until the server has answered.
+  const [pressedWith, setPressedWith] = useState<string | null>(null)
   const link = useRef<HTMLAnchorElement>(null)
+
+  // Nobody can sign out on this page. So if the sign-in goes while a press waits, its time ran
+  // out or the server refused it, and the reader has to be told: they cannot know what was saved.
+  const ended = signIn === null && pressedWith !== null
 
   // The button that was pressed is gone, and the focus with it. What stands in its place
   // gets the focus, unless the reader has moved on to something else meanwhile.
@@ -19,14 +23,26 @@ export function WatchButton({ cik }: { cik: number }) {
     if (ended && document.activeElement === document.body) link.current?.focus()
   }, [ended])
 
-  if (ended && signIn !== null) setEnded(false) // somebody signed in since: it is old news
+  // Somebody else signed in since: the press is old news.
+  if (signIn !== null && pressedWith !== null && pressedWith !== signIn.token) setPressedWith(null)
 
   if (!accountsOn) return null
 
   // The key makes React build a fresh button for every sign-in, and throw away the one before.
   // So nothing of one reader, not even an answer still on its way, is left for the next.
   if (signIn !== null) {
-    return <Button key={signIn.token} cik={cik} onSignInEnded={() => setEnded(true)} />
+    const { token } = signIn
+    return (
+      <Button
+        key={token}
+        cik={cik}
+        waiting={pressedWith === token}
+        onPress={() => setPressedWith(token)}
+        onAnswer={() => {
+          if (getSignIn()?.token === token) setPressedWith(null)
+        }}
+      />
+    )
   }
 
   return (
@@ -43,9 +59,15 @@ export function WatchButton({ cik }: { cik: number }) {
   )
 }
 
-function Button({ cik, onSignInEnded }: { cik: number; onSignInEnded: () => void }) {
+interface ButtonProps {
+  cik: number
+  waiting: boolean // whether a press has not been answered yet
+  onPress: () => void
+  onAnswer: () => void
+}
+
+function Button({ cik, waiting, onPress, onAnswer }: ButtonProps) {
   const [watched, setWatched] = useState<boolean | null>(null) // null until the server has said
-  const [waiting, setWaiting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -65,16 +87,13 @@ function Button({ cik, onSignInEnded }: { cik: number; onSignInEnded: () => void
 
   function press() {
     if (waiting) return // one press, one request, however slow the server is
-    setWaiting(true)
+    onPress()
     setError(null)
     const answer = watched ? unwatchCompany(cik) : watchCompany(cik)
     answer
       .then(() => setWatched(!watched)) // only now: before, nothing was saved
-      .catch((problem: unknown) => {
-        if (problem instanceof SignInEnded) onSignInEnded()
-        else setError(errorMessage(problem))
-      })
-      .finally(() => setWaiting(false))
+      .catch((problem: unknown) => setError(errorMessage(problem)))
+      .finally(onAnswer)
   }
 
   // While the watchlist loads this is empty, but as high as the button, so nothing jumps.

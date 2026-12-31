@@ -36,17 +36,6 @@ export class ApiError extends Error {
   }
 }
 
-/**
- * The sign-in the reader still had on this page is over, so the page has to say so.
- * A refusal that arrives after they signed out themselves is a plain ApiError.
- */
-export class SignInEnded extends ApiError {
-  constructor() {
-    super(SIGN_IN_ENDED, 401)
-    this.name = 'SignInEnded'
-  }
-}
-
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, init)
   if (!response.ok) {
@@ -155,16 +144,14 @@ export function compareCompanies(firstId: number, secondId: number): Promise<Com
  */
 async function privateRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const current = getSignIn()
-  if (current === null) throw new SignInEnded() // the answer is known already
+  if (current === null) throw new ApiError(SIGN_IN_ENDED, 401) // the answer is known already
   const headers = new Headers(init?.headers)
   headers.set('Authorization', `Bearer ${current.token}`)
   try {
     return await request<T>(path, { ...init, headers })
   } catch (error) {
     // 401 means this token no longer works, so the page must not go on claiming it does.
-    if (error instanceof ApiError && error.status === 401 && forgetSignInWith(current.token)) {
-      throw new SignInEnded()
-    }
+    if (error instanceof ApiError && error.status === 401) forgetSignInWith(current.token)
     throw error
   }
 }
